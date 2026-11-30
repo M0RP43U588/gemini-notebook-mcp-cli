@@ -37,7 +37,12 @@ git push -q origin --delete "$branch" || true
 # standing rule: only main stays on origin (other branches are reported if they hold unmerged commits)
 git fetch -q --prune origin
 for r in $(git for-each-ref --format='%(refname)' refs/remotes/origin | sed 's#^refs/remotes/##' | grep -vE '^origin/(main|HEAD)$'); do
-  git merge-base --is-ancestor "$r" main || { echo "finalize: keeping $r (unmerged commits)"; continue; }
+  if ! git merge-base --is-ancestor "$r" main; then
+    # superseded = every non-merge commit already on main as an equivalent patch
+    git cherry main "$r" | grep -q '^+' && { echo "finalize: keeping $r (unmerged commits)"; continue; }
+    bk="$HOME/.local/share/fork-backups/gemini-notebook"; mkdir -p "$bk"
+    git format-patch -q --stdout "main..$r" > "$bk/$(echo "${r#origin/}" | tr / _)-$(date +%Y%m%d).patch"
+  fi
   git push -q origin --delete "${r#origin/}"
 done
 git branch -D "$branch" 2>/dev/null || true
