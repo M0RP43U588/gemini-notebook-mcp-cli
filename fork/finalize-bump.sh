@@ -13,7 +13,8 @@ export UV_PYTHON=">=3.11,<3.15" UV_PYTHON_DOWNLOADS=never
 UP=jacob-bd/gemini-notebook-mcp-cli
 [ -z "$(git status --porcelain)" ] || { echo "finalize: working tree not clean"; exit 1; }
 git fetch -q origin "$branch"
-git fetch -q "https://github.com/$UP.git" "refs/tags/$tag:refs/tags/$tag"
+# forced: upstream sometimes moves a tag; the API SHA check below guards it
+git fetch -q "https://github.com/$UP.git" "+refs/tags/$tag:refs/tags/$tag" || { echo "finalize: cannot fetch tag $tag"; exit 1; }
 # release check (the cloud cannot reach the API): published, not a draft or prerelease, tag matches the fetched one
 read -r draft pre <<<"$(gh release view "$tag" -R "$UP" --json isDraft,isPrerelease -q '"\(.isDraft) \(.isPrerelease)"')"
 [ "$draft $pre" = "false false" ] || { echo "finalize: $tag is a draft or prerelease"; exit 1; }
