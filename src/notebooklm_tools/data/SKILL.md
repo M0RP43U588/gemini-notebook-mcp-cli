@@ -1,7 +1,7 @@
 ---
 name: nlm-skill
-version: "0.17.0"
-description: 'Expert guide for the Gemini Notebook (formerly Google NotebookLM) CLI (`nlm`) and MCP server - interfaces for Gemini Notebook. Use this skill when users want to interact with Gemini Notebook programmatically, including: creating/managing notebooks, checking plan usage and quota windows, adding sources (URLs, YouTube, text, Google Drive), generating content (podcasts, reports, interactive reports, quizzes, flashcards, mind maps, slides, infographics, comics, videos, data tables), conducting research, chatting with sources, or automating Gemini Notebook workflows. Triggers on mentions of "nlm", "notebooklm", "Gemini Notebook", "plan usage", "quota", "podcast generation", "audio overview", "comic", "interactive report", "lesson report", "refactor document", "critique draft", or any Gemini Notebook-related automation task.'
+version: "0.19.3"
+description: 'Expert guide for the Gemini Notebook (formerly Google NotebookLM) CLI (`nlm`) and MCP server - interfaces for Gemini Notebook. Use this skill when users want to interact with Gemini Notebook programmatically, including: creating/managing notebooks, checking plan usage and quota windows, adding sources (URLs, YouTube, text, Google Drive), generating content (podcasts, reports, interactive reports, interactive sites/web apps, quizzes, flashcards, mind maps, slides, infographics, comics, videos, data tables), conducting research, chatting with sources, or automating Gemini Notebook workflows. Triggers on mentions of "nlm", "notebooklm", "Gemini Notebook", "plan usage", "quota", "podcast generation", "audio overview", "comic", "interactive site", "interactive app", "make me a site", "web app", "interactive report", "lesson report", "refactor document", "critique draft", or any Gemini Notebook-related automation task.'
 ---
 
 # Gemini Notebook CLI & MCP Expert
@@ -65,7 +65,7 @@ nlm usage --json        # Return usage data as machine-readable JSON
 10. **DO NOT launch REPL**: Never use `nlm chat start` - it opens an interactive REPL that AI tools cannot control. Use `nlm notebook query` for one-shot Q&A instead.
 11. **Choose output format wisely**: Default output (no flags) is compact and token-efficient—use it for status checks. Use `--quiet` to capture IDs for piping. Only use `--json` when you need to parse specific fields programmatically.
 12. **Use `--help` when unsure**: Run `nlm <command> --help` to see available options and flags for any command.
-13. **Studio: fast track by default**: Infer format/style/prompt silently—one compact line, then `studio_create(confirm=True)`. No intake questionnaires. Fast track reduces clarifying questions, not the confirm gate. **Cinematic video is always guided** (quota-limited). Full preview only when vague, high-stakes, cinematic, or user asks. See **[references/studio-prompting-guide.md](references/studio-prompting-guide.md)**.
+13. **Studio: fast track by default**: Infer format/style/prompt silently—one compact line, then `studio_create(confirm=True)`. No intake questionnaires. Fast track reduces clarifying questions, not the confirm gate. **Cinematic video and interactive sites (`site`) are always guided** (read **[references/interactive-sites-guide.md](references/interactive-sites-guide.md)** before building a site). Full preview only when vague, high-stakes, cinematic, interactive site, or user asks. See **[references/studio-prompting-guide.md](references/studio-prompting-guide.md)**.
 14. **Check plan usage before quota-limited work**: Run `nlm usage` (MCP: `usage_get`) before expensive chat or Studio work when budget availability matters. It reports measured compute usage, remaining percentage, and UTC reset times for the rolling and weekly windows. If the check returns an authentication error, refresh the session instead of treating the allowance as exhausted.
 
 **Current MCP surface:** 54 tools. Consolidated action tools include `note`,
@@ -99,6 +99,8 @@ User wants to...
 │   ├─► Written summary → nlm report create <nb-id> --confirm
 │   ├─► Study materials → nlm quiz/flashcards create <nb-id> --confirm
 │   ├─► Visual content → nlm mindmap/slides/infographic/comic create <nb-id> --confirm
+│   ├─► Interactive site / HTML app → nlm site create <nb-id> --focus "..." --confirm
+│   │   (ALWAYS guided: read references/interactive-sites-guide.md first!)
 │   ├─► Video → nlm video create <nb-id> --confirm
 │   └─► Extract data → nlm data-table create <nb-id> "description" --confirm
 │
@@ -277,6 +279,13 @@ By default, `notebook_query` continues the notebook's persistent chat when
 `conversation_id` is omitted. For an independent question, pass
 `new_conversation=True` (or use `--new-conversation` with the CLI).
 
+**Chat prompt length limit:** Gemini Notebook's web chat caps pasted prompts at
+~3,800 characters, and the `notebook_query` chat RPC rejects prompts over
+~1,000 tokens (`INVALID_ARGUMENT`, typically ~3,500–5,200 characters depending
+on Markdown/punctuation density). Keep chat prompts under **~3,500 characters**;
+for longer instructions or reference text, use `chat_configure` (up to 10,000
+chars) or add it via `source_add(source_type="text")`.
+
 **Collections (MCP only):** Native home-page collections group whole notebooks,
 separate from source labels. Use `collection_list`, `collection_create`,
 `collection_edit`, `collection_set_emoji`, and `collection_delete`. Editing
@@ -438,6 +447,7 @@ Use `studio_create` with `artifact_type` and type-specific options. All require 
 | `slide_deck`  | `slide_format`: detailed_deck/presenter_slides, `slide_length`: short/default                                                                                                                                         |
 | `infographic` | `orientation`: landscape/portrait/square, `detail_level`: concise/standard/detailed, `infographic_style`: auto_select/sketch_note/professional/bento_grid/editorial/instructional/bricks/clay/anime/kawaii/scientific |
 | `comic`       | `comic_style`: default/watercolor/kawaii/fantasy, `comic_length`: one_page/medium/long, `orientation`: landscape/portrait (square is rejected). PDF output, 2-15 minutes to generate; rolled out per Google account |
+| `site`        | `focus_prompt` (REQUIRED — detailed creative UX/design brief), `language` (BCP-47). Self-contained HTML web app, 2-5 minutes to generate. **Always guided** — read [references/interactive-sites-guide.md](references/interactive-sites-guide.md) |
 | `data_table`  | `description` (REQUIRED)                                                                                                                                                                                              |
 
 **Common options**: `source_ids`, `language` (BCP-47 code, including regional
@@ -474,32 +484,82 @@ contract.
 | Story direction | `focus_prompt` | `--focus` (no `-f`) | optional text, max 5000 characters |
 | Sources | `source_ids` | `--source-ids` / `-s` | all notebook sources if omitted |
 
-1. Ask the user for style, length and orientation if they did not say, then call
-   `studio_create(notebook_id, artifact_type="comic", confirm=True, ...)`.
+1. If the user names a specific use case or wants to optimize the comic, suggest a
+   concrete creative direction (style, length, orientation, character/arc — see
+   `references/studio-prompting-guide.md`). If the user did not specify a length
+   (`one_page`, `medium` ~5 pages, or `long` ~12 pages) or key creative details, confirm
+   them in one crisp message before calling `studio_create(notebook_id, artifact_type="comic", confirm=True, ...)`.
 2. Generation takes several minutes. Poll `studio_status` about once a minute until
-   the comic goes `queued` → `completed` (or `failed`). Detailed status includes
-   `comic_url` and `comic_page_count`.
-3. Download the PDF with `download_artifact(artifact_type="comic",
-   output_path="comic.pdf", artifact_id=..., wait=True, wait_timeout=1200)` or
-   `nlm download comic <nb-id> --id <comic-id>`. Files are large (tens of MB).
+   the comic goes `queued` → `completed` (or `failed`). Detailed status
+   (`include_details=True` / CLI `--full`) includes `comic_url`, `comic_page_count`,
+   and per-page `pages` metadata (`caption` + full intended panel script `text`).
+3. Download as PDF (`comic_format="pdf"`, default) or **per-page images**
+   (`comic_format="jpg"` or `"png"`, optional `pages=[2, 4]`):
+   - PDF: `download_artifact(artifact_type="comic", output_path="comic.pdf", artifact_id=..., wait=True, wait_timeout=1200)` or `nlm download comic <nb-id> --id <comic-id>`.
+   - Images (best for AI visual review — no PDF conversion needed): use `"jpg"` for
+     ~6× smaller full-resolution JPEGs (~1 MB, stays under 5 MB vision API limits) or
+     `"png"` for lossless PNGs:
+     `download_artifact(artifact_type="comic", output_path="comic_pages", comic_format="jpg", artifact_id=...)`
+     or `nlm download comic <nb-id> --id <comic-id> --format jpg --pages 1,3`.
 
-For prompt advice, read "Writing the comic prompt" in
-references/studio-prompting-guide.md.
+For use-case presets, two-step script grounding, and prompt advice, read the Comic
+section in `references/studio-prompting-guide.md`.
 
-**Revising a comic:** `studio_revise(notebook_id, artifact_id, ..., confirm=True)`
-changes individual pages and creates a NEW comic; the original is unchanged. All
-page numbers start at 1 and refer to the current comic (`comic_page_count` in
-`studio_status`). Combine any of these in one call, which is cheaper than several:
+**Reviewing & revising comics or slide decks:** When a user asks you to review a
+generated comic or slide deck for hallucinations, typos, or visual slop, follow this
+two-pass rule:
 
-- `slide_instructions=[{"slide": 2, "instruction": "Make it night time"}]` changes a page
-- `add_pages=[{"after": 2, "instruction": "The seal waves goodbye"}]` (`after: 0` = new first page)
-- `delete_pages=[4]`
-- `page_order=[3, 1, 2]` lists every kept page in its new order
+1. **Pass 1 — Script & fact audit (any model):** Call
+   `studio_status(notebook_id, artifact_id=..., include_details=True)` to inspect the
+   per-page `pages` list (`caption` + full intended panel/slide `text`) against the
+   notebook sources. This catches factual errors, missing steps, and wrong names before
+   downloading images — and lets you target specific `pages=[...]` when fixing a known
+   slide/page.
+2. **Pass 2 — Visual & lettering QA (vision capability required):**
+   - **Never fake a visual check:** `caption` and `text` are generation metadata, **not
+     OCR of rendered pixels** — they will NOT catch garbled lettering, miswired diagrams,
+     or art slop.
+   - **If you have vision:** Download the pages/slides directly as images
+     (`comic_format="jpg"` / `"png"` or `slide_deck_format="jpg"` / `"png"` — prefer
+     `"jpg"` for comics to stay well under 5 MB vision API limits; never convert a PDF
+     to images first), open them, and check both the artwork and the rendered text
+     against the intended `text` and notebook sources.
+   - **If you do NOT have vision:** Either pass the downloaded image paths + intended
+     `text` checklist to a vision-capable tool/subagent, OR stop after Pass 1 + image
+     download and tell the user plainly: *"I verified the page scripts against your
+     sources, but I cannot view images directly — I saved the pages to `<path>` for your
+     visual check; tell me which page numbers have visual/text issues and I'll revise them."*
+3. **Revise only affected pages/slides (on approval):** Call
+   `studio_revise(notebook_id, artifact_id, ..., confirm=True)` to fix only the affected
+   pages/slides (creates a NEW artifact; the original is unchanged). All page/slide
+   numbers start at 1 (`comic_page_count` / `slide_deck_page_count` in `studio_status`).
+   For comics, combine any of these in one call:
+   - `slide_instructions=[{"slide": 2, "instruction": "Make it night time"}]` changes a page
+   - `add_pages=[{"after": 2, "instruction": "The seal waves goodbye"}]` (`after: 0` = new first page)
+   - `delete_pages=[4]`
+   - `page_order=[3, 1, 2]` lists every kept page in its new order
+4. **Verify fixes, check page sizes, and offer cleanup:** Once the revised artifact
+   completes, re-download ONLY the revised page/slide numbers (`pages=[2]`) as images
+   and inspect them visually (or hand off to a vision model/user). Note:
+   - If you used `add_pages`, `delete_pages`, or `page_order`, 1-based page numbers
+     shift on the new artifact — pass the **post-edit** page numbers to `pages=[...]`.
+   - **Half-resolution revision quirk (comics):** Google re-renders *only* revised comic
+     pages at half resolution (`~756×1344` vs. original `1512×2688`), leaving untouched
+     pages at full size. Check `width`/`height` across `pages` in
+     `studio_status(include_details=True)` — if a multi-page comic has mixed page sizes,
+     flag it to the user (Google's exported PDF will jump in zoom between pages) and
+     offer to rebuild a uniform-page-size PDF locally. Batch fixes into 1 round (or
+     regenerate fresh if most pages need edits) to preserve crisp lettering.
+   - **Post-approval cleanup:** Because each `studio_revise` creates a brand-new
+     artifact (`Title`, `Title (2)`, `Title (3)`), once the user signs off on the final
+     version, offer to delete the older superseded drafts (require explicit approval
+     before calling `studio_delete(..., confirm=True)`) and rename the final artifact to
+     drop the `(2)`/`(3)` suffix.
 
 CLI: `nlm comic revise <nb-id> <comic-id> --page '2 Make it night time' --add '2 ...' --delete 4 --order 3,1,2 --confirm`.
-Only a completed comic can be revised.
+Only a completed comic or slide deck can be revised.
 
-Limits: PDF only; not available through `batch` or `pipeline`; the title is generated by the service (rename it
+Limits: Comics are not available through `batch` or `pipeline`; the title is generated by the service (rename it
 afterwards if needed). Comic is rolled out per Google account: if creation is
 rejected, tell the user this account may not have Comic yet and do not retry in a
 loop. Do not start a second comic just because the first is still generating.
@@ -508,14 +568,23 @@ loop. Do not start a second comic just because the first is still generating.
 
 - Requires `artifact_id` (from `studio_status`) and `slide_instructions`
 - Creates a NEW artifact — the original is not modified
-- Slide numbers are 1-based (slide 1 = first slide)
+- Slide numbers are 1-based (slide 1 = first slide; check `slide_deck_page_count` and per-slide `pages` scripts in `studio_status(include_details=True)`)
+- Download per-slide images (`slide_deck_format="jpg"` or `"png"`, optional `pages`) before/after revising to inspect and verify fixes visually
 - Poll `studio_status` after calling to check when the new deck is ready
+
+**Interactive Sites (`artifact_type="site"`):** Builds a standalone, self-contained HTML web application grounded in notebook sources (~2–5 minutes; 18+ Google accounts). **ALWAYS read [references/interactive-sites-guide.md](references/interactive-sites-guide.md) before creating or revising a site.**
+
+1. **Always guided:** Silently inspect sources first (`notebook_describe` + `notebook_get` / `source_list_drive(skip_freshness=True)` / targeted `notebook_query`), propose 3 creative notebook-specific concepts if open-ended, confirm audience/widgets/visual style/language in one turn, and write a dense, structured brief (~1,800–3,500 chars by default so it stays under the ~3,800-char web chat paste limit; direct `studio_create` supports longer briefs up to 10,000+ chars when needed) with bold art direction (avoid sterile flat/minimal prompts unless requested).
+2. **Create directly via Studio:** `studio_create(notebook_id, artifact_type="site", focus_prompt="...", language="en", source_ids=..., confirm=True)` (CLI: `nlm site create <nb-id> --focus "..." --confirm`). Not available through `batch` or `pipeline`.
+3. **Download & QA:** Poll `studio_status` (or use `download_artifact(notebook_id, artifact_type="site", output_path="app.html", artifact_id=..., wait=True, wait_timeout=600)` / `nlm download site <nb-id> --id <id> -o app.html`). Spot-check facts and quiz keys against sources.
+4. **Revisions:** Sites **cannot be edited in place** — every call builds a new site from scratch and cannot see prior sites. Patch tiny fixes locally in the downloaded `.html`; for structural changes, read `custom_instructions` from `studio_status(notebook_id, artifact_id=<site-id>, include_details=True)` and send a **complete cumulative standalone brief**.
+5. **Privacy:** Built-in NotebookLM Share exposes the entire notebook and sources — share/host the downloaded `.html` instead for sensitive data.
 
 #### CLI Commands
 
 All generation commands share `--confirm`, `--source-ids`, and `--profile`.
-`--language` is available for audio, report, slides, infographic, video, and
-data-table:
+`--language` is available for audio, report, slides, infographic, comic, site,
+video, and data-table:
 
 - `--confirm` or `-y`: **REQUIRED** to execute
 - `--source-ids <id1,id2>`: Limit to specific sources
@@ -584,6 +653,11 @@ nlm comic revise <id> <comic-id> --page '2 Make it night time' --confirm   # als
 # Lengths: one_page, medium, long
 # Orientations: landscape, portrait (square is not supported)
 
+# Interactive Site / HTML Web App (2-5 minutes to generate; ALWAYS guided)
+nlm site create <id> --focus "Detailed creative UX brief..." --confirm
+nlm site create <id> --focus "..." --language es --source-ids <id1,id2> --confirm
+nlm create site <id> --focus "..." --confirm   # verb-first
+
 # Video
 nlm video create <id> --confirm
 nlm video create <id> --format brief --style whiteboard --confirm
@@ -604,7 +678,7 @@ nlm data-table create <id> "Extract all dates and events" --confirm
 
 **Fast track (default):** Silently infer (user message → notebook title → `notebook_describe` if needed) → **minimal** 1–3 sentence prompt with grounding anchor → one-line notice → `studio_create(confirm=True)`. Never run multi-question intake.
 
-**Guided preview (exception):** Vague request, **any cinematic video**, high-stakes deliverable, empty notebook, or user asks → show settings + **full** prompt → one optional refine → generate.
+**Guided preview (exception):** Vague request, **any cinematic video**, **any interactive site**, high-stakes deliverable, empty notebook, or user asks → show settings + **full** prompt → one optional refine → generate.
 
 **Grounding anchor (every prompt):** `Use only uploaded sources. Do not invent statistics, quotes, or examples not in the sources.`
 
@@ -614,7 +688,7 @@ nlm data-table create <id> "Extract all dates and events" --confirm
 
 | Artifact                                                | Prompt field    | CLI flag                  |
 | ------------------------------------------------------- | --------------- | ------------------------- |
-| audio, video, infographic, comic, slide_deck, quiz, flashcards | `focus_prompt`  | `--focus`                 |
+| audio, video, infographic, comic, site, slide_deck, quiz, flashcards | `focus_prompt`  | `--focus`                 |
 | report (Create Your Own)                                | `custom_prompt` | `--prompt`                |
 | data_table                                              | `description`   | positional arg (required) |
 
@@ -631,6 +705,7 @@ nlm data-table create <id> "Extract all dates and events" --confirm
 | Live presentation        | slide_deck: `presenter_slides`                      |
 | LinkedIn visual          | infographic: `square`, `concise`, `bento_grid`      |
 | Comic / story page       | comic: `watercolor` or `kawaii`, `medium`, `portrait` |
+| Interactive web app/site | site: **always guided** — read `references/interactive-sites-guide.md` |
 | Custom report            | report: `Create Your Own` + `custom_prompt`         |
 | Structured extraction    | data_table: explicit column schema in `description` |
 
@@ -693,9 +768,12 @@ nlm download audio <nb-id> --output podcast.m4a   # AAC/MP4; .mp3 is rejected
 nlm download video <nb-id> --output video.mp4
 nlm download report <nb-id> --output report.md
 nlm download file <nb-id> --id <artifact-id> --output export.bin  # Generic type-10 file export
-nlm download slide-deck <nb-id> --output slides.pdf           # PDF (default)
-nlm download slide-deck <nb-id> --output slides.pptx --format pptx  # PPTX
-nlm download comic <nb-id> --output comic.pdf                    # Comic PDF (wait until generated)
+nlm download slide-deck <nb-id> --output slides.pdf                  # PDF (default)
+nlm download slide-deck <nb-id> --output slides.pptx --format pptx   # PPTX
+nlm download slide-deck <nb-id> --output slides_img --format jpg     # Per-slide JPGs/PNGs (optional --pages 1,3-5)
+nlm download comic <nb-id> --output comic.pdf                        # Comic PDF (wait until generated)
+nlm download comic <nb-id> --output comic_pages --format jpg         # Per-page JPGs (~1 MB) or --format png (lossless); optional --pages 2,4
+nlm download site <nb-id> --output app.html                      # Interactive site (HTML)
 nlm download quiz <nb-id> --output quiz.html --format html    # Also: json, markdown
 nlm download all <nb-id> -d ./exports                          # Every completed artifact
 nlm download all --all-notebooks -d ./exports --skip-existing  # Sweep every notebook
@@ -1192,6 +1270,7 @@ Wait between operations to avoid rate limits:
 
 For detailed information, see:
 
+- **[references/interactive-sites-guide.md](references/interactive-sites-guide.md)**: Interactive Sites (`site`) — guided design consultation, detailed spec templates, bold frontend craft rules, 8 archetype blueprints, revision playbook, and QA/privacy checklist
 - **[references/studio-prompting-guide.md](references/studio-prompting-guide.md)**: Studio prompt best practices, fast vs guided modes, per-artifact decision trees
 - **[references/studio-prompt-examples.md](references/studio-prompt-examples.md)**: Copy-paste prompt templates and command examples
 - **[references/command_reference.md](references/command_reference.md)**: Complete command signatures

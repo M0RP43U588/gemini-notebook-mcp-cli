@@ -3,7 +3,7 @@
 
 import os
 from pathlib import Path
-from unittest.mock import AsyncMock, Mock, patch
+from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
 import httpx
 import pytest
@@ -1304,6 +1304,221 @@ async def _write_pdf(url, path, progress_callback=None):
     return path
 
 
+async def _write_png(url, path, progress_callback=None):
+    data = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" + url.encode("utf-8")
+    Path(path).write_bytes(data)
+    if progress_callback:
+        progress_callback(len(data), len(data))
+    return path
+
+
+async def _write_jpg(url, path, progress_callback=None):
+    data = b"\xff\xd8\xff\xe0\x00\x10JFIF" + url.encode("utf-8")
+    Path(path).write_bytes(data)
+    if progress_callback:
+        progress_callback(len(data), len(data))
+    return path
+
+
+def _visual_pages(count: int = 3, prefix: str = "comic"):
+    return [
+        [
+            [f"https://lh3.googleusercontent.com/notebooklm/{prefix}_{i}", 2688, 1512],
+            f"Caption for {prefix} {i}",
+            f"PANEL {i}\nDetails",
+        ]
+        for i in range(1, count + 1)
+    ]
+
+
+def _comic_raw_with_pages(artifact_id="c-1", status=3, page_count=3):
+    entry = _comic_raw(artifact_id=artifact_id, status=status)
+    entry[38][2] = _visual_pages(page_count, "comic")
+    return entry
+
+
+def _slide_deck_raw_with_pages(artifact_id="s-1", status=3, page_count=3):
+    entry = [None] * 17
+    entry[0] = artifact_id
+    entry[1] = "Demo Deck"
+    entry[2] = DownloadMixin.STUDIO_TYPE_SLIDE_DECK
+    entry[4] = status
+    entry[16] = [
+        ["focus", "en", 2, 1],
+        "Demo Deck",
+        _visual_pages(page_count, "slide"),
+        "https://contribution.usercontent.google.com/download?id=pdf",
+        "https://contribution.usercontent.google.com/download?id=pptx",
+    ]
+    return entry
+
+
+class TestDownloadVisualPages:
+    async def test_comic_images_all_pages_to_directory(self, tmp_path):
+        mixin = _comic_mixin([_comic_raw_with_pages(page_count=3)])
+        mixin._download_url = AsyncMock(side_effect=_write_png)
+        out_dir = tmp_path / "comic_pages"
+
+        result = await mixin.download_comic_images("nb-1", str(out_dir))
+
+        assert result["path"] == str(out_dir)
+        assert result["page_count"] == 3
+        assert len(result["files"]) == 3
+        assert [Path(p).name for p in result["files"]] == [
+            "page_01.png",
+            "page_02.png",
+            "page_03.png",
+        ]
+        assert result["pages"][0]["width"] == 2688
+        assert result["pages"][0]["height"] == 1512
+        assert result["pages"][0]["caption"] == "Caption for comic 1"
+        assert result["pages"][0]["text"] == "PANEL 1\nDetails"
+        for f in result["files"]:
+            assert Path(f).read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
+
+    async def test_comic_images_single_page_to_png_file(self, tmp_path):
+        mixin = _comic_mixin([_comic_raw_with_pages(page_count=3)])
+        mixin._download_url = AsyncMock(side_effect=_write_png)
+        out_file = tmp_path / "page2.png"
+
+        result = await mixin.download_comic_images("nb-1", str(out_file), pages=[2])
+
+        assert result["path"] == str(out_file)
+        assert result["files"] == [str(out_file)]
+        assert result["page_count"] == 3
+        assert result["pages"][0]["page"] == 2
+        assert b"comic_2" in out_file.read_bytes()
+
+    async def test_comic_images_multi_page_with_png_suffix_writes_siblings(self, tmp_path):
+        mixin = _comic_mixin([_comic_raw_with_pages(page_count=3)])
+        mixin._download_url = AsyncMock(side_effect=_write_png)
+        out_file = tmp_path / "review.png"
+
+        result = await mixin.download_comic_images("nb-1", str(out_file), pages=[1, 3])
+
+        assert result["path"] == str(tmp_path)
+        assert [Path(p).name for p in result["files"]] == [
+            "review_page_01.png",
+            "review_page_03.png",
+        ]
+
+    async def test_comic_images_out_of_range_raises_value_error(self, tmp_path):
+        mixin = _comic_mixin([_comic_raw_with_pages(page_count=3)])
+        mixin._download_url = AsyncMock(side_effect=_write_png)
+
+        with pytest.raises(ValueError, match="out of range"):
+            await mixin.download_comic_images("nb-1", str(tmp_path / "out"), pages=[4])
+
+    async def test_comic_images_non_image_rejected_and_cleans_up(self, tmp_path):
+        mixin = _comic_mixin([_comic_raw_with_pages(page_count=2)])
+        calls = 0
+
+        async def second_is_html(url, path, progress_callback=None):
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                return await _write_png(url, path, progress_callback)
+            Path(path).write_bytes(b"<!DOCTYPE html>login")
+            return path
+
+        mixin._download_url = AsyncMock(side_effect=second_is_html)
+        out_dir = tmp_path / "comic_pages"
+
+        with pytest.raises(ArtifactDownloadError, match="not an image"):
+            await mixin.download_comic_images("nb-1", str(out_dir))
+
+        assert list(out_dir.iterdir()) == []
+
+    async def test_comic_images_missing_pages_raises_parse_error(self, tmp_path):
+        mixin = _comic_mixin([_comic_raw()])  # empty pages []
+        with pytest.raises(ArtifactParseError, match="No page images"):
+            await mixin.download_comic_images("nb-1", str(tmp_path / "out"))
+
+    async def test_slide_deck_images_all_and_subset(self, tmp_path):
+        mixin = _comic_mixin([_slide_deck_raw_with_pages(page_count=4)])
+        mixin._download_url = AsyncMock(side_effect=_write_png)
+        out_dir = tmp_path / "slides_png"
+
+        result = await mixin.download_slide_deck_images("nb-1", str(out_dir), pages=[2, 4])
+
+        assert result["path"] == str(out_dir)
+        assert result["page_count"] == 4
+        assert [Path(p).name for p in result["files"]] == [
+            "slide_02.png",
+            "slide_04.png",
+        ]
+        assert [p["page"] for p in result["pages"]] == [2, 4]
+        assert result["pages"][0]["text"] == "PANEL 2\nDetails"
+
+    async def test_comic_images_jpg_transforms_lh3_urls_and_saves_jpg(self, tmp_path):
+        entry = _comic_raw_with_pages(page_count=2)
+        entry[38][2][0][0][0] = "https://lh3.googleusercontent.com/notebooklm/comic_1=w1512-h2688"
+        entry[38][2][1][0][0] = "https://lh3.googleusercontent.com/notebooklm/comic_2"
+        mixin = _comic_mixin([entry])
+        seen_urls: list[str] = []
+
+        async def _capture_jpg(url, path, progress_callback=None):
+            seen_urls.append(url)
+            return await _write_jpg(url, path, progress_callback)
+
+        mixin._download_url = AsyncMock(side_effect=_capture_jpg)
+        out_dir = tmp_path / "comic_jpg"
+
+        result = await mixin.download_comic_images("nb-1", str(out_dir), image_format="jpg")
+
+        assert sorted(seen_urls) == [
+            "https://lh3.googleusercontent.com/notebooklm/comic_1=w1512-h2688-rj",
+            "https://lh3.googleusercontent.com/notebooklm/comic_2=rj",
+        ]
+        assert [Path(p).name for p in result["files"]] == ["page_01.jpg", "page_02.jpg"]
+        assert result["pages"][0]["text"] == "PANEL 1\nDetails"
+        for f in result["files"]:
+            assert Path(f).read_bytes().startswith(b"\xff\xd8\xff")
+
+    def test_format_google_image_url_cases(self):
+        from notebooklm_tools.core.download import _format_google_image_url
+
+        lh3_sized = "https://lh3.googleusercontent.com/notebooklm/abc=w1512-h2688"
+        assert _format_google_image_url(lh3_sized, "png") == lh3_sized
+        assert _format_google_image_url(lh3_sized, "jpg") == f"{lh3_sized}-rj"
+        assert _format_google_image_url(f"{lh3_sized}-rj", "jpg") == f"{lh3_sized}-rj"
+        assert (
+            _format_google_image_url("https://lh3.google.com/notebooklm/abc", "jpg")
+            == "https://lh3.google.com/notebooklm/abc=rj"
+        )
+        assert (
+            _format_google_image_url("https://example.com/img=w100", "jpg")
+            == "https://example.com/img=w100"
+        )
+        with pytest.raises(ValueError, match="Unsupported image format"):
+            _format_google_image_url(lh3_sized, "gif")
+
+    async def test_parallel_page_downloads_preserve_page_order(self, tmp_path):
+        import asyncio
+
+        mixin = _comic_mixin([_comic_raw_with_pages(page_count=5)])
+
+        async def _staggered_png(url, path, progress_callback=None):
+            # Reverse delay so later pages finish before earlier pages
+            idx = int(url.rsplit("_", 1)[1])
+            await asyncio.sleep((6 - idx) * 0.005)
+            return await _write_png(url, path, progress_callback)
+
+        mixin._download_url = AsyncMock(side_effect=_staggered_png)
+        out_dir = tmp_path / "parallel_pages"
+
+        result = await mixin.download_comic_images("nb-1", str(out_dir))
+
+        assert [p["page"] for p in result["pages"]] == [1, 2, 3, 4, 5]
+        assert [Path(p).name for p in result["files"]] == [
+            "page_01.png",
+            "page_02.png",
+            "page_03.png",
+            "page_04.png",
+            "page_05.png",
+        ]
+
+
 @pytest.mark.parametrize(
     ("side", "expected"),
     [
@@ -1323,3 +1538,208 @@ async def _write_pdf(url, path, progress_callback=None):
 )
 def test_flashcard_text_handles_old_and_block_formats(side, expected):
     assert flashcard_text(side) == expected
+
+
+class TestInteractiveSiteDownloads:
+    """Tests for HTML login-redirect detection and type-10 site downloads."""
+
+    def test_html_login_redirect_allows_real_generated_site_html(self):
+        real_site = (
+            b'<!DOCTYPE html><html lang="en"><head>'
+            b'<meta name="artifact-type" content="narrative">'
+            b"<title>CLI &amp; Auth Guide</title></head>"
+            b"<body><p>Run nlm login to sign in with Google.</p></body></html>"
+        )
+        assert DownloadMixin._is_html_login_redirect(real_site) is False
+
+    @pytest.mark.parametrize(
+        ("chunk", "final_url"),
+        [
+            (b"<!doctype html><html><title>Sign in - Google Accounts</title></html>", ""),
+            (b"<!doctype html><html><title>Sign in to Google</title></html>", ""),
+            (b"<html><body>redirecting</body></html>", "https://accounts.google.com/v3/signin"),
+            (b"<html><a href='https://accounts.google.com/ServiceLogin'>go</a></html>", ""),
+        ],
+    )
+    def test_html_login_redirect_detects_google_login_pages(self, chunk, final_url):
+        assert DownloadMixin._is_html_login_redirect(chunk, final_url=final_url) is True
+
+    def test_download_site_ignores_xlsx_and_downloads_html_site(self, tmp_path):
+        xlsx_raw = [None] * 25
+        xlsx_raw[0] = "xlsx-1"
+        xlsx_raw[2] = 10
+        xlsx_raw[4] = 3
+        xlsx_raw[24] = [
+            "table.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "https://drive.google.com/viewer/upload?ds=tbl",
+            "https://contribution.usercontent.google.com/download?c=tbl",
+        ]
+
+        site_raw = [None] * 25
+        site_raw[0] = "site-1"
+        site_raw[2] = 10
+        site_raw[4] = 3
+        site_raw[24] = [
+            "My_App.html",
+            "text/html",
+            "https://drive.google.com/viewer/upload?ds=site",
+            "https://contribution.usercontent.google.com/download?c=site",
+        ]
+
+        mixin = DownloadMixin.__new__(DownloadMixin)
+        mixin._list_raw = MagicMock(return_value=[xlsx_raw, site_raw])
+        mixin._download_url_sync = MagicMock(return_value=str(tmp_path / "app.html"))
+
+        out = mixin.download_site("nb-1", str(tmp_path / "app.html"))
+
+        assert out == str(tmp_path / "app.html")
+        mixin._download_url_sync.assert_called_once_with(
+            "https://contribution.usercontent.google.com/download?c=site",
+            str(tmp_path / "app.html"),
+        )
+
+    def test_download_site_raises_not_ready_when_queued_and_error_when_failed(self, tmp_path):
+        queued = [None] * 25
+        queued[0] = "site-q"
+        queued[2] = 10
+        queued[4] = 2
+        queued[24] = ["Pending.html", "text/html", None, None, None, [1, "prompt", "en", True]]
+
+        failed = [None] * 25
+        failed[0] = "site-f"
+        failed[2] = 10
+        failed[4] = 4
+        failed[24] = ["Failed.html", "text/html", None, None, None, [1, "prompt", "en", True]]
+
+        mixin = DownloadMixin.__new__(DownloadMixin)
+        mixin._list_raw = MagicMock(return_value=[queued, failed])
+
+        with pytest.raises(ArtifactNotReadyError):
+            mixin.download_site("nb-1", str(tmp_path / "q.html"), artifact_id="site-q")
+
+        with pytest.raises(ArtifactDownloadError, match="generation failed"):
+            mixin.download_site("nb-1", str(tmp_path / "f.html"), artifact_id="site-f")
+
+    def test_extract_app_data_error_log_omits_raw_html_payload(self, caplog):
+        mixin = DownloadMixin.__new__(DownloadMixin)
+        secret_html = "<html><body>PRIVATE_NOTEBOOK_SECRET_TEXT</body></html>"
+
+        with (
+            caplog.at_level("ERROR", logger="notebooklm_mcp.api"),
+            pytest.raises(ArtifactParseError),
+        ):
+            mixin._extract_app_data(secret_html)
+
+        assert "PRIVATE_NOTEBOOK_SECRET_TEXT" not in caplog.text
+        assert f"{len(secret_html)} bytes" in caplog.text
+
+    @pytest.mark.parametrize(
+        "title",
+        [
+            b"System Design in Practice",
+            b"UX Design Interactive Lab",
+            b"OAuth 2.0 Sign In Flow Guide",
+        ],
+    )
+    def test_html_login_redirect_does_not_false_positive_on_design_or_auth_titles(self, title):
+        html_bytes = b"<!DOCTYPE html><html><head><title>" + title + b"</title></head></html>"
+        assert DownloadMixin._is_html_login_redirect(html_bytes) is False
+
+    @pytest.mark.parametrize(
+        ("chunk", "final_url"),
+        [
+            (b"<html><head><title>Sign in</title></head></html>", ""),
+            (b"<html><body>ok</body></html>", "https://sub.accounts.google.com/v3/signin"),
+        ],
+    )
+    def test_html_login_redirect_detects_exact_title_and_subdomain(self, chunk, final_url):
+        assert DownloadMixin._is_html_login_redirect(chunk, final_url=final_url) is True
+
+    def test_download_data_table_excludes_type10_site_and_generic_file(self, tmp_path):
+        site_raw = [None] * 25
+        site_raw[0] = "site-1"
+        site_raw[2] = 10
+        site_raw[4] = 3
+        site_raw[24] = [
+            "App.html",
+            "text/html",
+            "https://drive.google.com/viewer/upload?ds=site",
+            "https://contribution.usercontent.google.com/download?c=site",
+        ]
+
+        file_raw = [None] * 25
+        file_raw[0] = "file-1"
+        file_raw[2] = 10
+        file_raw[4] = 3
+        file_raw[24] = [
+            "notes.pdf",
+            "application/pdf",
+            "https://drive.google.com/viewer/upload?ds=file",
+            "https://contribution.usercontent.google.com/download?c=file",
+        ]
+
+        mixin = DownloadMixin.__new__(DownloadMixin)
+        mixin._list_raw = MagicMock(return_value=[site_raw, file_raw])
+
+        with pytest.raises(ArtifactNotReadyError):
+            mixin.download_data_table("nb-1", str(tmp_path / "table.xlsx"))
+
+    def test_download_file_omitted_id_excludes_site_and_xlsx(self, tmp_path):
+        site_raw = [None] * 25
+        site_raw[0] = "site-1"
+        site_raw[2] = 10
+        site_raw[4] = 3
+        site_raw[24] = [
+            "App.html",
+            "text/html",
+            "https://drive.google.com/viewer/upload?ds=site",
+            "https://contribution.usercontent.google.com/download?c=site",
+        ]
+
+        xlsx_raw = [None] * 25
+        xlsx_raw[0] = "xlsx-1"
+        xlsx_raw[2] = 10
+        xlsx_raw[4] = 3
+        xlsx_raw[24] = [
+            "table.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "https://drive.google.com/viewer/upload?ds=tbl",
+            "https://contribution.usercontent.google.com/download?c=tbl",
+        ]
+
+        mixin = DownloadMixin.__new__(DownloadMixin)
+        mixin._list_raw = MagicMock(return_value=[site_raw, xlsx_raw])
+
+        with pytest.raises(ArtifactNotReadyError):
+            mixin.download_file("nb-1", str(tmp_path / "out.bin"))
+
+    def test_download_site_recognizes_failed_web_craft_without_filename_and_rejects_untrusted_url(
+        self, tmp_path
+    ):
+        failed_no_filename = [None] * 25
+        failed_no_filename[0] = "site-fail"
+        failed_no_filename[2] = 10
+        failed_no_filename[4] = 4
+        failed_no_filename[24] = [None, None, None, None, None, [1, "prompt", "en", True]]
+
+        mixin = DownloadMixin.__new__(DownloadMixin)
+        mixin._list_raw = MagicMock(return_value=[failed_no_filename])
+
+        with pytest.raises(ArtifactDownloadError, match="generation failed"):
+            mixin.download_site("nb-1", str(tmp_path / "fail.html"), artifact_id="site-fail")
+
+        untrusted_site = [None] * 25
+        untrusted_site[0] = "site-bad-url"
+        untrusted_site[2] = 10
+        untrusted_site[4] = 3
+        untrusted_site[24] = [
+            "App.html",
+            "text/html",
+            None,
+            "https://evil.example.com/app.html",
+        ]
+        mixin._list_raw = MagicMock(return_value=[untrusted_site])
+
+        with pytest.raises(ArtifactParseError, match="trusted Google host"):
+            mixin.download_site("nb-1", str(tmp_path / "bad.html"), artifact_id="site-bad-url")

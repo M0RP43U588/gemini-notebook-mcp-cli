@@ -640,8 +640,9 @@ Initiates a Deep Research session with extended web crawling and AI-generated re
 # Example: [null, [1], ["enterprise kubernetes trends 2025", 1], 5, "549e31df-..."]
 
 # Response
-["task_id", "report_id"]
-# Example: ["a02dd39b-94c0-443e-b9e4-9c15ab9016c5", null]
+["report_token", "task_uuid"]
+# Example: ["ChBl...", "a02dd39b-94c0-443e-b9e4-9c15ab9016c5"]
+# Note: Slot 1 (task_uuid) is the polling/import ID returned by e3bVqc and accepted by LBwxtb.
 ```
 
 ### `e3bVqc` - Poll Research Results
@@ -1084,8 +1085,16 @@ artifact[38] = [comic_options, title, pages, pdf_url]
   [38][3]  pdf_url: contribution.usercontent.google.com/download?...          (PDF, populated when complete)
 ```
 
-- Page image URLs are `lh3.googleusercontent.com` links (2688x1512 observed).
-  They are not downloaded in v1; `comic_page_count` is `len([38][2])`.
+- Page image URLs are `lh3.googleusercontent.com` links ending in `=w<W>-h<H>`
+  (2688x1512 / 1512x2688 observed for comics; slide decks use the exact same `[16][2]`
+  layout at 1376x768). Both `download_comic_images` and `download_slide_deck_images`
+  fetch these images directly in parallel (all pages or a 1-based subset), validating
+  image magic bytes before writing. Requesting `image_format="jpg"` appends `-rj` to
+  Google's `lh3` transform suffix for full-resolution JPEGs (~6x smaller than lossless
+  PNGs, staying well under 5 MB vision API limits). `entry[1]` is a 1-sentence caption
+  and `entry[2]` is the full panel/slide generation script text — both are surfaced in
+  download results and in `studio_status(include_details=True)` under `pages`.
+  `comic_page_count` is `len([38][2])` and `slide_deck_page_count` is `len([16][2])`.
 - `download_comic` fetches `[38][3]` and checks the first bytes are `%PDF`
   before writing, so a login page or other HTML body never lands as `.pdf`.
   The live capture downloaded a 26 MB PDF (`%PDF-1.4`) through the HTTP helper.
@@ -1853,7 +1862,7 @@ null  # Null on success
 | 7 | Infographic | `R7cb6c` |
 | 8 | Slide Deck | `R7cb6c` |
 | 9 | Data Table | `R7cb6c` |
-| 10 | Data Table file export (XLSX/CSV/...) | `R7cb6c` |
+| 10 | Data Table file export (`application/vnd.openxmlformats-officedocument.spreadsheetml.sheet` / `.xlsx`), **Interactive Site** (`content_studio_web_craft`: `content[24][5] = [1, focus_prompt, language, true]`, `text/html` / `.html`), or generic Studio file export | `R7cb6c` |
 | 11 | Interactive Report (embeds Studio elements; options at index 34) | `R7cb6c` + `v9rmvd` + `rc3d8d`/`Rytqqe` |
 | 12 | Comic (PDF; options at `[38]`, output at `[38][3]`) | `R7cb6c` |
 | N/A | Mind Map | `yyryJe` + `CYK0Xb` (separate RPCs) |

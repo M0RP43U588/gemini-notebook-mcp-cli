@@ -434,11 +434,19 @@ def test_download_comic_verb_delegates_to_download_comic(runner):
     from notebooklm_tools.cli.commands.verbs import download_app
 
     with patch("notebooklm_tools.cli.commands.verbs.download_comic") as download_comic:
-        result = runner.invoke(download_app, ["comic", "nb-1", "--id", "c-1", "--no-progress"])
+        result = runner.invoke(
+            download_app,
+            ["comic", "nb-1", "--id", "c-1", "--format", "png", "--pages", "2,4", "--no-progress"],
+        )
 
     assert result.exit_code == 0, result.output
     download_comic.assert_called_once_with(
-        notebook_id="nb-1", output=None, artifact_id="c-1", no_progress=True
+        notebook_id="nb-1",
+        output=None,
+        artifact_id="c-1",
+        no_progress=True,
+        format="png",
+        pages="2,4",
     )
 
 
@@ -450,8 +458,69 @@ def test_download_comic_uses_pdf_default_filename(runner):
 
     assert result.exit_code == 0, result.output
     streaming.assert_called_once_with(
-        "nb-1", "comic", None, None, True, "comic.pdf", "Downloading comic"
+        "nb-1",
+        "comic",
+        None,
+        None,
+        True,
+        "comic.pdf",
+        "Downloading comic",
+        comic_format="pdf",
+        pages=None,
     )
+
+
+def test_download_comic_png_default_dir_and_pages(runner):
+    from notebooklm_tools.cli.commands.download import app as download_cli
+
+    with patch("notebooklm_tools.cli.commands.download._streaming_download") as streaming:
+        result = runner.invoke(
+            download_cli, ["comic", "nb-1", "--format", "png", "--pages", "2-3", "--no-progress"]
+        )
+
+    assert result.exit_code == 0, result.output
+    streaming.assert_called_once_with(
+        "nb-1",
+        "comic",
+        None,
+        None,
+        True,
+        "comic_pages",
+        "Downloading comic",
+        comic_format="png",
+        pages="2-3",
+    )
+
+
+def test_download_comic_jpg_default_dir_and_pages(runner):
+    from notebooklm_tools.cli.commands.download import app as download_cli
+
+    with patch("notebooklm_tools.cli.commands.download._streaming_download") as streaming:
+        result = runner.invoke(
+            download_cli, ["comic", "nb-1", "--format", "jpg", "--pages", "2-3", "--no-progress"]
+        )
+
+    assert result.exit_code == 0, result.output
+    streaming.assert_called_once_with(
+        "nb-1",
+        "comic",
+        None,
+        None,
+        True,
+        "comic_pages",
+        "Downloading comic",
+        comic_format="jpg",
+        pages="2-3",
+    )
+
+
+def test_download_comic_rejects_pages_without_png(runner):
+    from notebooklm_tools.cli.commands.download import app as download_cli
+
+    result = runner.invoke(download_cli, ["comic", "nb-1", "--pages", "1"])
+
+    assert result.exit_code != 0
+    assert "--pages is only supported with --format png or jpg" in result.output
 
 
 def test_comic_revise_passes_page_changes(runner):
@@ -490,3 +559,45 @@ def test_comic_revise_rejects_malformed_options(runner, option):
         result = runner.invoke(main_app, ["comic", "revise", "nb-1", "c-1", *option, "-y"])
 
     assert result.exit_code == 1
+
+
+@pytest.mark.parametrize("cmd", [["site", "create"], ["create", "site"]])
+def test_site_create_cli_forwards_focus_and_language(runner, cmd):
+    client = MagicMock()
+    alias_patch, client_patch = _comic_patches(client)
+
+    with (
+        alias_patch,
+        client_patch,
+        patch(
+            "notebooklm_tools.cli.commands.studio.studio_service.create_artifact",
+            return_value={
+                "artifact_type": "site",
+                "artifact_id": "site-1",
+                "status": "queued",
+                "message": "Site generation started.",
+            },
+        ) as create_mock,
+    ):
+        result = runner.invoke(
+            main_app,
+            [
+                *cmd,
+                "nb-1",
+                "--focus",
+                "Build a colorful kids Tetris lab",
+                "--language",
+                "es",
+                "--source-ids",
+                "s1,s2",
+                "--confirm",
+            ],
+        )
+
+    assert result.exit_code == 0, result.output
+    assert create_mock.call_args.args[1:] == ("nb-1", "site")
+    assert create_mock.call_args.kwargs == {
+        "source_ids": ["s1", "s2"],
+        "language": "es",
+        "focus_prompt": "Build a colorful kids Tetris lab",
+    }

@@ -23,7 +23,7 @@ gemini mcp add --scope user gemini-notebook-mcp notebooklm-mcp
 > confused when two servers expose overlapping tool names
 > (`notebook_create`, `source_add`, `notebook_query`, …).
 >
-> See the [Migrating from another Gemini Notebook MCP](GETTING_STARTED.md#migrating-from-another-notebooklm-mcp)
+> See the [Migrating from another Gemini Notebook MCP](GETTING_STARTED.md#migrating-from-another-gemini-notebook-mcp)
 > section in the Getting Started guide for the full step-by-step.
 
 ## Authentication
@@ -123,7 +123,7 @@ transport failure.
 | `chat_save_to_note` | Save a chat (or one turn) as a Note in the notebook |
 | `chat_delete` | Permanently delete all chat history for a notebook (requires `confirm=True`) |
 
-### Studio Content (8 tools)
+### Studio Content (5 tools)
 
 | Tool | Description |
 |------|-------------|
@@ -143,7 +143,14 @@ transport failure.
 - `slide_deck` - Presentation slides
 - `infographic` - Visual infographic
 - `data_table` - Structured data table
-- `comic` - Comic (PDF). Options: `comic_style` (default, watercolor, kawaii, fantasy), `comic_length` (one_page, medium, long), `orientation` (landscape, portrait), `language`, `focus_prompt`. Generation takes about 2-15 minutes, and comics are rolled out per Google account.
+- `comic` - Comic (PDF or per-page PNG/JPG images). Options: `comic_style` (default, watercolor, kawaii, fantasy), `comic_length` (one_page, medium, long), `orientation` (landscape, portrait), `language`, `focus_prompt`. Generation takes about 2-15 minutes, and comics are rolled out per Google account.
+- `site` - Interactive site / web app (self-contained HTML). Options: `focus_prompt` (required — detailed creative UX/design brief), `language` (BCP-47), `source_ids`. Generation takes about 2–5 minutes. Sites cannot be edited in place; revisions rebuild from scratch with a full cumulative brief.
+
+```python
+studio_create(notebook_id, artifact_type="site",
+              focus_prompt="Build an interactive study board with ...", confirm=True)
+download_artifact(notebook_id, "site", "app.html", wait=True, wait_timeout=600)
+```
 
 ```python
 # Preview first (confirm=False), then create after the user approves
@@ -151,9 +158,11 @@ studio_create(notebook_id, artifact_type="comic", comic_style="watercolor",
               comic_length="medium", orientation="portrait")
 studio_create(notebook_id, artifact_type="comic", comic_style="watercolor",
               comic_length="medium", orientation="portrait", confirm=True)
-# Poll studio_status until the comic is "completed" (comic_url and comic_page_count
-# appear in the status output), then download it:
+# Poll studio_status until the comic is "completed" (include_details=True returns
+# comic_url, comic_page_count, and per-page caption + script text), then download as PDF or images:
 download_artifact(notebook_id, "comic", "my-comic.pdf", wait=True, wait_timeout=1200)
+download_artifact(notebook_id, "comic", "comic_pages", comic_format="jpg")
+download_artifact(notebook_id, "comic", "page2.png", comic_format="png", pages=[2])
 ```
 
 Comics take 2-15 minutes, so use `wait=True` with `wait_timeout>=1200` right
@@ -206,7 +215,7 @@ Omit `steering_prompt` to use the element card's description (same as a plain
 | `download_all_artifacts` | Download every completed artifact of a notebook — or every notebook with `all_notebooks=True` — into per-notebook folders |
 
 **`download_artifact` types:**
-`audio`, `video`, `report`, `mind_map`, `slide_deck`, `infographic`, `comic` (PDF), `data_table`, `data_table_xlsx`, `quiz`, `flashcards`
+`audio`, `video`, `report`, `mind_map`, `slide_deck` (PDF/PPTX/PNG/JPG), `infographic`, `comic` (PDF/PNG/JPG), `site` (HTML), `data_table`, `data_table_xlsx`, `file`, `quiz`, `flashcards`
 
 ### Exports (1 tool)
 

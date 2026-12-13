@@ -7,6 +7,80 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.19.3] - 2026-12-12
+
+### Security
+
+- Updated eight locked dependencies to address 71 PyPI advisories in environments installed from the repository lockfile. Thanks to [Samuel Rojas (@samuelrojas-dev)](https://github.com/samuelrojas-dev) for contributing the update ([#445](https://github.com/jacob-bd/gemini-notebook-mcp-cli/pull/445)).
+
+## [0.19.2] - 2026-12-11
+
+### Changed
+
+- Hardened the bundled AI skill (`SKILL.md` and `references/studio-prompting-guide.md`) for comic creation and multi-page revisions:
+  - Prompt agents to confirm **comic length** (`one_page`, `medium` ~5 pages, or `long` ~12 pages) whenever the user has not already specified it, instead of silently defaulting to `medium`.
+  - Document Google's half-resolution comic revision behavior (`~756×1344` on revised pages vs. `1512×2688` on untouched pages), instructing agents to check per-page dimensions after revision, flag mismatched PDF page sizes, offer a uniform-page-size local PDF rebuild, and batch fixes into a single round (or regenerate fresh when most pages need edits).
+  - Instruct agents to offer post-approval cleanup of superseded revision drafts (`Title`, `Title (2)`, etc. — with explicit user confirmation before irreversible deletion) and renaming the final artifact to drop the `(2)`/`(3)` suffix.
+
+## [0.19.1] - 2026-12-11
+
+### Added
+
+- Full-resolution **JPG image downloads** (`comic_format="jpg"`, `slide_deck_format="jpg"`, CLI `--format jpg`) directly from Google's image CDN—producing ~6× smaller files (~1 MB vs. ~5–6 MB PNGs) that stay well under 5 MB vision API limits with zero local conversion tools.
+- Per-page generation script `text` alongside `caption` in both `download_artifact` image results and `studio_status(include_details=True)` / `nlm studio status --json --full` (`pages` list), enabling non-vision models to perform honest text/source fact checks and vision models to triage exact page numbers before downloading.
+
+### Changed
+
+- Multi-page comic and slide deck image downloads now fetch up to 4 pages concurrently while preserving page order and atomic staging cleanup.
+- Updated bundled AI skill instructions (`SKILL.md` and `references/studio-prompting-guide.md`) with a two-pass review contract separating script fact-checking (any model) from visual/lettering inspection (vision required—explicitly prohibiting visual verification from `caption`/`text` alone), preferring `jpg` for comic visual QA, and reminding agents that structural comic revisions shift 1-based page numbers.
+
+## [0.19.0] - 2026-12-11
+
+### Added
+
+- Direct per-page **PNG image downloads** for both **comics** and **slide decks** without converting PDFs to images. Both CLI (`nlm download comic` / `nlm download slide-deck` / `nlm download slides`) and MCP (`download_artifact`) now accept `--format png` (`comic_format="png"` / `slide_deck_format="png"`) plus optional 1-based page selection (`--pages 1,3-5` / `pages=[2, 4]`), while keeping PDF and PPTX as defaults. Bulk downloads (`nlm download all` / `download_all_artifacts`) also support `--comic-format png` and `--slide-format png`. MCP PNG responses return `files`, `page_count`, and per-page dimensions and captions for AI visual review.
+- `studio_status` now reports `slide_deck_page_count` alongside `comic_page_count`.
+
+### Changed
+
+- Enhanced the bundled AI skill (`SKILL.md`, `references/studio-prompting-guide.md`, and `references/studio-prompt-examples.md`) with use-case optimization presets for comics and slide decks, a two-step script grounding workflow for tight comic pacing, and the end-to-end visual review-and-revise loop (download native PNGs → inspect for hallucinations, typos, or visual slop → `studio_revise` specific pages/slides → re-download only revised `pages` to verify fixes).
+
+## [0.18.2] - 2026-12-10
+
+### Fixed
+
+- CLI and MCP notebook queries now process Google's response incrementally, reducing peak memory on long queries that repeatedly send the answer and source data. Thanks to [@shamulin-hamnoi](https://github.com/shamulin-hamnoi) for contributing the streaming fix ([#444](https://github.com/jacob-bd/gemini-notebook-mcp-cli/pull/444), [#314](https://github.com/jacob-bd/gemini-notebook-mcp-cli/issues/314), [#424](https://github.com/jacob-bd/gemini-notebook-mcp-cli/issues/424)).
+
+## [0.18.1] - 2026-12-10
+
+### Fixed
+
+- `notebook_query` / `nlm notebook query` now returns an actionable prompt-length error and hint when Google rejects an oversized chat prompt (`INVALID_ARGUMENT` on queries exceeding ~3,500 chars / ~1,000 tokens), suggesting shortening the prompt or adding large context as a text source via `source_add(source_type="text")`.
+
+### Changed
+
+- Updated the bundled skill (`SKILL.md`, `references/interactive-sites-guide.md`, and `references/studio-prompting-guide.md`) with empirically verified prompt-length guidance: keep Gemini Notebook chat prompts and web-pasteable interactive site specs under **~3,500 characters** (below the ~3,800-char web chat paste cap and ~1,000-token chat RPC limit), while noting that direct `studio_create(artifact_type="site")` supports longer briefs (10,000+ chars) when needed.
+
+## [0.18.0] - 2026-12-09
+
+### Added
+
+- Studio **Interactive Sites** (`site`) support: create, monitor, and download standalone single-file HTML web applications generated by Gemini Notebook's Web Craft pipeline (`content_studio_web_craft`). MCP: `studio_create(artifact_type="site", focus_prompt=...)` and `download_artifact(artifact_type="site")`. CLI: `nlm site create`, `nlm create site`, `nlm download site`, and `nlm download all` (HTML sites included). Studio status reports `type: "site"`, `queued` status, unescaped HTML titles, and the saved steering prompt (`custom_instructions`). Google rolls Interactive Sites out per account.
+- Bundled **`references/interactive-sites-guide.md`** skill reference for agents building Interactive Sites: guided-by-default workflow (analyze sources, propose tailored concepts, ask clarifying questions before generating), 7-section structured prompt architecture, bold frontend art-direction principles (distilled from Google's Apache-2.0 `gemini-frontend-design` skill), 8 archetype blueprints (including Connections study games with Web Audio SFX and distractor engineering, Kids Learning Adventures, Educraft Study Guides, and Dark Tech Showcases), revision playbook, and post-download QA & privacy checks.
+
+### Fixed
+
+- `nlm research status` and `nlm status research` now enforce a monotonic wall-clock polling deadline (`max_wait`), validate `--poll-interval >= 1` and `--max-wait >= 0` on both command surfaces, exit immediately when status is no longer `in_progress` (such as `no_research` or `completed`), and pass explicit `--task-id` values verbatim without alias resolution. Thanks to **@insane66613** for spotting the CLI polling deadline issue ([#442](https://github.com/jacob-bd/gemini-notebook-mcp-cli/pull/442)).
+- Deep Research (`start_research(..., mode="deep")`) now returns the provider's polling and import UUID (`result[1]`) as `task_id` (and preserves the report token as `report_id`), restoring `--auto-import` / `auto_import=True` on deep research runs.
+- Research `--cited-only` / `cited_only=True` now recognizes Google's `[cite: ...]` inline citation markers and fails closed with an actionable error when no importable cited sources are found, instead of silently falling back to importing all sources.
+- `NOTEBOOKLM_COOKIES` environment-authenticated clients now support `auto_import=True` using a stable cookie-fingerprint claim partition while keeping cookie-less test stubs fail-closed.
+- Download error logging no longer prints raw HTML previews at `ERROR` level when interactive artifact parsing fails, logging only the byte count.
+- HTML download redirect detection (`_is_html_login_redirect`) no longer misclassifies standalone downloaded HTML sites as Google sign-in pages.
+
+### Changed
+
+- `batch` and `pipeline` refuse `site` creation; use `studio_create` with confirmation.
+
 ## [0.17.0] - 2026-12-08
 
 ### Added

@@ -32,6 +32,7 @@ from notebooklm_tools.cli.commands.download import (
     download_infographic,
     download_mind_map,
     download_report,
+    download_site,
     download_slide_deck,
     download_video,
 )
@@ -88,6 +89,7 @@ from notebooklm_tools.cli.commands.studio import (
     create_mindmap,
     create_quiz,
     create_report,
+    create_site,
     create_slides,
     create_video,
     studio_delete,
@@ -289,6 +291,35 @@ def create_comic_verb(
         orientation=orientation or "landscape",
         language=language or "",
         focus=focus or "",
+        source_ids=source_ids,
+        confirm=confirm,
+        json_output=json_output,
+        profile=profile,
+    )
+
+
+@create_app.command("site")
+def create_site_verb(
+    notebook: str = typer.Argument(..., help="Notebook ID or alias"),
+    focus: str = typer.Option(
+        ...,
+        "--focus",
+        "-f",
+        help="Detailed creative brief describing the interactive site, audience, widgets, and visual direction",
+    ),
+    language: str | None = typer.Option(None, "--language", help="BCP-47 language code"),
+    source_ids: str | None = typer.Option(
+        None, "--source-ids", "-s", help="Comma-separated source IDs"
+    ),
+    confirm: bool = typer.Option(False, "--confirm", "-y", help="Skip confirmation prompt"),
+    json_output: bool = typer.Option(False, "--json", "-j", help="Output as JSON"),
+    profile: str | None = typer.Option(None, "--profile", "-p", help="Profile to use"),
+) -> None:
+    """Create an interactive site / HTML web app (takes 2-5 minutes)."""
+    create_site(
+        notebook_id=notebook,
+        focus=focus,
+        language=language or "",
         source_ids=source_ids,
         confirm=confirm,
         json_output=json_output,
@@ -780,9 +811,11 @@ def status_research_verb(
     notebook: str = typer.Argument(..., help="Notebook ID or alias"),
     task_id: str | None = typer.Option(None, "--task-id", "-t", help="Specific task ID to check"),
     compact: bool = typer.Option(True, "--compact/--full", help="Show compact or full details"),
-    poll_interval: int = typer.Option(30, "--poll-interval", help="Seconds between status checks"),
+    poll_interval: int = typer.Option(
+        30, "--poll-interval", min=1, help="Seconds between status checks"
+    ),
     max_wait: int = typer.Option(
-        300, "--max-wait", help="Maximum seconds to wait (0 for single check)"
+        300, "--max-wait", min=0, help="Maximum seconds to wait (0 for single check)"
     ),
     profile: str | None = typer.Option(None, "--profile", "-p", help="Profile to use"),
 ) -> None:
@@ -1048,7 +1081,10 @@ def download_all_verb(
         None, "--types", "-t", help="Comma-separated artifact types (default: all)"
     ),
     slide_format: str = typer.Option(
-        "pdf", "--slide-format", help="Slide deck format: pdf (default) or pptx"
+        "pdf", "--slide-format", help="Slide deck format: pdf (default), pptx, png, or jpg"
+    ),
+    comic_format: str = typer.Option(
+        "pdf", "--comic-format", help="Comic format: pdf (default), png, or jpg"
     ),
     interactive_format: str = typer.Option(
         "json", "--interactive-format", help="Quiz/flashcards format: json, markdown, or html"
@@ -1070,6 +1106,7 @@ def download_all_verb(
         output_dir=output_dir,
         types=types,
         slide_format=slide_format,
+        comic_format=comic_format,
         interactive_format=interactive_format,
         all_notebooks=all_notebooks,
         skip_existing=skip_existing,
@@ -1127,18 +1164,25 @@ def download_mindmap_verb(
 @download_app.command("slides")
 def download_slides_verb(
     notebook: str = typer.Argument(..., help="Notebook ID or alias"),
-    output: str | None = typer.Option(None, "--output", "-o", help="Output filename"),
+    output: str | None = typer.Option(None, "--output", "-o", help="Output path"),
     artifact_id: str | None = typer.Option(None, "--id", help="Specific artifact ID"),
     no_progress: bool = typer.Option(False, "--no-progress", help="Disable download progress bar"),
-    format: str = typer.Option("pdf", "--format", "-f", help="Format: pdf, pptx"),
+    format: str = typer.Option("pdf", "--format", "-f", help="Format: pdf, pptx, png, or jpg"),
+    pages: str | None = typer.Option(
+        None,
+        "--pages",
+        "-p",
+        help="Specific 1-based slide numbers or ranges for --format png/jpg (e.g. '1,3,5' or '2-4')",
+    ),
 ) -> None:
-    """Download slide deck."""
+    """Download slide deck (PDF, PPTX, or PNG/JPG images)."""
     download_slide_deck(
         notebook_id=notebook,
         output=output,
         artifact_id=artifact_id,
         no_progress=no_progress,
         format=format,
+        pages=pages,
     )
 
 
@@ -1158,14 +1202,36 @@ def download_infographic_verb(
 @download_app.command("comic")
 def download_comic_verb(
     notebook: str = typer.Argument(..., help="Notebook ID or alias"),
-    output: str | None = typer.Option(None, "--output", "-o", help="Output filename"),
+    output: str | None = typer.Option(None, "--output", "-o", help="Output path"),
     artifact_id: str | None = typer.Option(None, "--id", help="Specific artifact ID"),
     no_progress: bool = typer.Option(False, "--no-progress", help="Disable download progress bar"),
+    format: str = typer.Option("pdf", "--format", "-f", help="Format: pdf (default), png, or jpg"),
+    pages: str | None = typer.Option(
+        None,
+        "--pages",
+        "-p",
+        help="Specific 1-based page numbers or ranges for --format png/jpg (e.g. '2' or '1,3-5')",
+    ),
 ) -> None:
-    """Download comic (PDF)."""
+    """Download comic (PDF or PNG/JPG images)."""
     download_comic(
-        notebook_id=notebook, output=output, artifact_id=artifact_id, no_progress=no_progress
+        notebook_id=notebook,
+        output=output,
+        artifact_id=artifact_id,
+        no_progress=no_progress,
+        format=format,
+        pages=pages,
     )
+
+
+@download_app.command("site")
+def download_site_verb(
+    notebook: str = typer.Argument(..., help="Notebook ID or alias"),
+    output: str | None = typer.Option(None, "--output", "-o", help="Output filename"),
+    artifact_id: str | None = typer.Option(None, "--id", help="Specific artifact ID"),
+) -> None:
+    """Download interactive site (HTML)."""
+    download_site(notebook_id=notebook, output=output, artifact_id=artifact_id)
 
 
 @download_app.command("data-table")

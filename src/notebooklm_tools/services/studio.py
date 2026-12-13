@@ -43,6 +43,7 @@ VALID_ARTIFACT_TYPES = frozenset(
         "data_table",
         "mind_map",
         "comic",
+        "site",
     ]
 )
 
@@ -51,6 +52,9 @@ _COMIC_PROMPT_MAX_CHARS = 5000
 # Shown when a comic create/status path fails: Comic is rolled out per account.
 _COMIC_ROLLOUT_HINT = (
     "Comic is rolled out per Google account; it may not be available on this account yet."
+)
+_SITE_ROLLOUT_HINT = (
+    "Interactive sites require an adult (18+) Google account with web site generation enabled."
 )
 
 # Type-2 report formats the API accepts for classic (text) reports. Interactive
@@ -113,6 +117,16 @@ class MindMapResult(TypedDict):
     message: str
 
 
+class ArtifactPageInfo(TypedDict):
+    """Per-page metadata for comics and slide decks."""
+
+    page: int
+    width: int | None
+    height: int | None
+    caption: str | None
+    text: str | None
+
+
 class ArtifactInfo(TypedDict, total=False):
     """Studio artifact info."""
 
@@ -132,8 +146,10 @@ class ArtifactInfo(TypedDict, total=False):
     video_url: str | None
     infographic_url: str | None
     slide_deck_url: str | None
+    slide_deck_page_count: int | None
     comic_url: str | None
     comic_page_count: int | None
+    pages: list[ArtifactPageInfo] | None
     report_content: str | None
     report_prompt: str | None
     report_language: str | None
@@ -291,7 +307,13 @@ def _validate_result(result: Mapping[str, object] | None, artifact_type: str) ->
                 f"NotebookLM rejected {artifact_type.replace('_', ' ')} creation. "
                 f"Try again later or create from NotebookLM UI for diagnosis."
             ),
-            hint=_COMIC_ROLLOUT_HINT if artifact_type == "comic" else None,
+            hint=(
+                _COMIC_ROLLOUT_HINT
+                if artifact_type == "comic"
+                else _SITE_ROLLOUT_HINT
+                if artifact_type == "site"
+                else None
+            ),
         )
     return artifact_id
 
@@ -431,6 +453,15 @@ def create_artifact(
             focus_prompt=focus_prompt,
         )
 
+    if artifact_type == "site":
+        effective_prompt = focus_prompt.strip() or custom_prompt.strip()
+        if not effective_prompt:
+            raise ValidationError(
+                "focus_prompt is required for site — describe the interactive site, audience, "
+                "interactive widgets, and visual direction."
+            )
+        focus_prompt = effective_prompt
+
     if artifact_type == "video":
         # Cinematic/Short formats: --style-prompt maps to custom_instructions (same as
         # --focus), not visual_style_prompt. Remap before validation so the user can use either flag.
@@ -528,10 +559,15 @@ def create_artifact(
             if short_detail and not detailed_data_table_error
             else str(e)
         )
+        hint = None
+        if artifact_type == "comic":
+            hint = _COMIC_ROLLOUT_HINT
+        elif artifact_type == "site":
+            hint = _SITE_ROLLOUT_HINT
         raise ServiceError(
             f"Failed to create {artifact_type}: {formatted_error}",
             user_message=f"Could not create {artifact_type.replace('_', ' ')} — {formatted_error}.",
-            hint=_COMIC_ROLLOUT_HINT if artifact_type == "comic" else None,
+            hint=hint,
         ) from e
     except RPCDriftError as e:
         # Let the actionable NOTEBOOKLM_RPC_OVERRIDES guidance reach the user verbatim.
@@ -636,6 +672,14 @@ def _dispatch_create(
                 constants.COMIC_LENGTHS, kwargs["comic_length"], "comic length"
             ),
             portrait=constants.COMIC_ORIENTATIONS[kwargs["orientation"]],
+            language=kwargs["language"],
+            focus_prompt=kwargs["focus_prompt"],
+        )
+
+    elif artifact_type == "site":
+        return client.create_site(
+            notebook_id,
+            source_ids=source_ids,
             language=kwargs["language"],
             focus_prompt=kwargs["focus_prompt"],
         )
@@ -962,6 +1006,10 @@ def get_studio_status(
             if isinstance(raw_artifact.get("slide_deck_url"), str)
             or raw_artifact.get("slide_deck_url") is None
             else None,
+            "slide_deck_page_count": raw_artifact.get("slide_deck_page_count")
+            if isinstance(raw_artifact.get("slide_deck_page_count"), int)
+            or raw_artifact.get("slide_deck_page_count") is None
+            else None,
             "comic_url": raw_artifact.get("comic_url")
             if isinstance(raw_artifact.get("comic_url"), str)
             or raw_artifact.get("comic_url") is None
@@ -969,6 +1017,9 @@ def get_studio_status(
             "comic_page_count": raw_artifact.get("comic_page_count")
             if isinstance(raw_artifact.get("comic_page_count"), int)
             or raw_artifact.get("comic_page_count") is None
+            else None,
+            "pages": raw_artifact.get("pages")
+            if isinstance(raw_artifact.get("pages"), list) or raw_artifact.get("pages") is None
             else None,
             "report_content": raw_artifact.get("report_content")
             if isinstance(raw_artifact.get("report_content"), str)
