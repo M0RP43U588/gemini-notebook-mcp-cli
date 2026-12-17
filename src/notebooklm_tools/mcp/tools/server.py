@@ -142,6 +142,7 @@ def server_info() -> dict[str, Any]:
     Returns:
         dict with version info:
         - version: Current installed version
+        - recommended_skill_version: Minimum nlm-skill version matching this server's features
         - auth_status: configured | stale | unverified | not_configured | error
         - storage_warning: Short warning if conflict/pending op exists (or None)
         - mcp_capabilities: Built-in tool groups visible in this server process
@@ -153,6 +154,7 @@ def server_info() -> dict[str, Any]:
     info: dict[str, Any] = {
         "status": "success",
         "version": __version__,
+        "recommended_skill_version": __version__,
         "auth_status": _check_auth_status(),
         "storage_warning": _check_storage_warning(),
         "mcp_capabilities": _runtime_capabilities(),

@@ -63,9 +63,11 @@ def _streaming_download(
     no_progress: bool,
     default_suffix: str,
     description: str,
+    audio_format: str = "audio",
     slide_deck_format: str = "pdf",
     comic_format: str = "pdf",
     pages: str | None = None,
+    uniform_pages: bool = False,
 ) -> None:
     """Common pattern for streaming (async with progress) downloads."""
     notebook_id = get_alias_manager().resolve(notebook_id)
@@ -84,9 +86,11 @@ def _streaming_download(
                     path,
                     artifact_id=artifact_id,
                     progress_callback=cb,
+                    audio_format=audio_format,
                     slide_deck_format=slide_deck_format,
                     comic_format=comic_format,
                     pages=pages,
+                    uniform_pages=uniform_pages,
                 )
             ),
             description,
@@ -103,9 +107,22 @@ def _streaming_download(
                 f"{unit}{plural} ({img_fmt}) to: {saved}"
             )
         else:
-            console.print(
-                f"[green]✓[/green] Downloaded {artifact_type.replace('_', ' ')} to: {saved}"
+            label = (
+                "audio visualizer video"
+                if artifact_type == "audio" and audio_format == "video"
+                else artifact_type.replace("_", " ")
             )
+            console.print(f"[green]✓[/green] Downloaded {label} to: {saved}")
+            if result.get("uniform_pages_applied"):
+                scaled = result.get("scaled_page_count", 0)
+                console.print(
+                    f"[dim]Normalized {scaled} smaller page(s) to a uniform PDF page box.[/dim]"
+                )
+            elif result.get("mixed_page_sizes"):
+                console.print(
+                    "[yellow]⚠  Mixed PDF page sizes detected (e.g. half-res revised pages). "
+                    "Re-run with --uniform to normalize all pages to the same size.[/yellow]"
+                )
     except ArtifactNotReadyError:
         err_console.print(
             f"[red]Error:[/red] {description.replace('Downloading ', '').title()} is not ready or does not exist."
@@ -388,14 +405,48 @@ def download_all_cmd(
 def download_audio(
     notebook_id: str = typer.Argument(..., help="Notebook ID"),
     output: str | None = typer.Option(
-        None, "--output", "-o", help="Output path (default: ./{notebook_id}_audio.m4a)"
+        None,
+        "--output",
+        "-o",
+        help="Output path (default: ./{notebook_id}_audio.m4a or _audio.mp4 with --video)",
     ),
     artifact_id: str | None = typer.Option(None, "--id", help="Specific artifact ID"),
+    audio_format: str = typer.Option(
+        "audio",
+        "--format",
+        "-f",
+        help="Download format: audio (m4a, default) or video (visualizer mp4 when available)",
+    ),
+    as_video: bool = typer.Option(
+        False,
+        "--video",
+        help="Download as visualizer video (.mp4) instead of audio (.m4a)",
+    ),
     no_progress: bool = typer.Option(False, "--no-progress", help="Disable download progress bar"),
 ):
-    """Download Audio Overview."""
+    """Download Audio Overview (audio .m4a by default, or visualizer .mp4 with --video)."""
+    normalized_format = audio_format.lower()
+    if normalized_format not in downloads_service.VALID_AUDIO_FORMATS:
+        err_console.print(
+            f"[red]Error:[/red] Invalid audio format '{audio_format}'. "
+            f"Valid formats: {', '.join(downloads_service.VALID_AUDIO_FORMATS)}"
+        )
+        raise typer.Exit(1)
+
+    effective_format = "video" if as_video else normalized_format
+    default_suffix = "audio.mp4" if effective_format == "video" else "audio.m4a"
+    description = (
+        "Downloading audio visualizer video" if effective_format == "video" else "Downloading audio"
+    )
     _streaming_download(
-        notebook_id, "audio", output, artifact_id, no_progress, "audio.m4a", "Downloading audio"
+        notebook_id,
+        "audio",
+        output,
+        artifact_id,
+        no_progress,
+        default_suffix,
+        description,
+        audio_format=effective_format,
     )
 
 
@@ -500,6 +551,11 @@ def download_comic(
         "-p",
         help="Specific 1-based page numbers or ranges for --format png/jpg (e.g. '2' or '1,3-5')",
     ),
+    uniform: bool = typer.Option(
+        False,
+        "--uniform",
+        help="Normalize mixed PDF page sizes (e.g. half-res revised pages) to a uniform page box",
+    ),
 ):
     """Download Comic (PDF or per-page PNG/JPG images). Comics take 2-15 minutes to generate."""
     fmt = format.lower()
@@ -508,6 +564,9 @@ def download_comic(
         raise typer.Exit(1)
     if pages is not None and fmt not in downloads_service.IMAGE_PAGE_FORMATS:
         err_console.print("[red]Error:[/red] --pages is only supported with --format png or jpg")
+        raise typer.Exit(1)
+    if uniform and fmt != "pdf":
+        err_console.print("[red]Error:[/red] --uniform is only supported with --format pdf")
         raise typer.Exit(1)
     default_suffix = "comic_pages" if fmt in downloads_service.IMAGE_PAGE_FORMATS else "comic.pdf"
     _streaming_download(
@@ -520,6 +579,7 @@ def download_comic(
         "Downloading comic",
         comic_format=fmt,
         pages=pages,
+        uniform_pages=uniform,
     )
 
 

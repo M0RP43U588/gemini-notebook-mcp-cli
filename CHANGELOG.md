@@ -7,6 +7,68 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.20.1] - 2026-12-15
+
+### Added
+
+- **Download Audio Overviews as Visualizer Video (`.mp4`):**
+  - Added `audio_format="video"` to MCP `download_artifact` (default remains `"audio"` for `.m4a`) and `--video` / `--format video` to CLI `nlm download audio` (and `nlm download audio` verb parity). Downloads Google's `video/mp4` visualizer stream from Audio Overviews (such as Immersive Audio) when available, matching Gemini Notebook's "Download video" menu action.
+  - Added extension validation (rejecting `.m4a`/`.mp3` when downloading visualizer video) and a clear hint if an audio artifact has no visualizer stream.
+- **Direct Artifact Sharing Links (`artifact_id`):**
+  - Added optional `artifact_id` to MCP `notebook_share_status`, `notebook_share_public`, `notebook_share_invite`, and `notebook_share_batch`, and `--artifact-id` / `--id` to CLI `nlm share status`, `public`, `private`, `invite`, and `batch` (plus `--json` on `public` and `private`).
+  - Returns the direct artifact link (`{base_url}/notebook/{notebook_id}/artifact/{artifact_id}`, matching Gemini Notebook's "Share" / "Open in new tab" route) along with the access note that only people who can view the notebook can view the shared artifact.
+- **Full "View prompt and sources" & Immersive Audio Metadata in `studio_status`:**
+  - Exposed `artifact_url`, `audio_video_url`, `show_description`, `speaker_descriptions`, and `sound_direction` in `studio_status(include_details=True)` and CLI `nlm studio status --full --json`.
+
+### Fixed
+
+- **Immersive Audio duration parsing:** Fixed `duration_seconds` extraction in `StudioMixin._parse_studio_artifact` to fall back to `audio_options[6][0]` (`[seconds, nanos]`) used by Immersive Audio artifacts (classic audio uses `audio_options[9][0]`).
+
+## [0.20.0] - 2026-12-15
+
+### Added
+
+- **Immersive Audio Overviews (Beta) support ([#451](https://github.com/jacob-bd/gemini-notebook-mcp-cli/issues/451)):**
+  - **Creation (MCP & CLI):** `studio_create(artifact_type="audio", audio_format="immersive", audio_minutes=5|10|20|30|40, immersive_show=..., focus_prompt=..., confirm=True)` and `nlm audio create <nb> --format immersive --minutes 5|10|20|30|40 [--archetype ...] [--show-json ...|@file.json] [--focus "..."] --confirm` (mirrored in `nlm create audio`). Classic formats (`deep_dive`, `brief`, `critique`, `debate`) remain unchanged.
+  - **AI-suggested shows & ~25s MP3 previews:** Discover fresh source-grounded shows via `studio_status(notebook_id, action="immersive_shows")` (`nlm audio shows <nb>`, with `--preview N` and `--create N`), and generate ~25-second MP3 preview clips + server-expanded production specs (`show_description`, `speaker_descriptions`, `sound_direction`) via `studio_status(notebook_id, action="immersive_preview")` (`nlm audio preview <nb>`). Passing the preview's `show_spec` into `immersive_show` locks the full episode to the preview's voices and soundscape.
+  - **Status metadata:** `studio_status` now extracts `audio_format`, `target_duration_minutes`, and `archetype_id` on audio artifacts.
+  - **Bundled skill & guided consultation flow:** Added `references/immersive-audio-guide.md` (included in `nlm skill install` and `nlm skill package`) and updated `SKILL.md`, `studio-prompting-guide.md`, and `studio-prompt-examples.md`. Immersive Audio is guided by default: agents inspect sources, fetch live suggested shows, and ask concise tailoring questions across all 6 native customization dimensions (Music, Speed, Voice, Format, Hosts, Tone) + duration before generating, backed by 7 ready-to-adapt show recipes.
+
+### Fixed
+
+- **Hardened `GenerateFreeFormStreamed` query requests and `RESOURCE_EXHAUSTED` diagnostics ([#450](https://github.com/jacob-bd/gemini-notebook-mcp-cli/issues/450)):**
+  - Aligned streamed notebook query HTTP headers with `BaseClient` (`Origin`, `Referer`, `X-Same-Domain`, browser `User-Agent`, and `X-Goog-Csrf-Token`) and persisted rotated `Set-Cookie` headers returned by the query stream.
+  - Extracted nested `UserDisplayableError` detail text in `ConversationMixin._extract_error_from_chunk()` and surfaced it on `QueryRejectedError` and `ServiceError`.
+  - Updated code-8 (`RESOURCE_EXHAUSTED`) query errors and skill/troubleshooting docs to distinguish plan usage limits (`nlm usage`) from query-backend rate-limiting / parallel queries colliding on the same `conversation_id`, with actionable guidance (`--new-conversation`, sequential queries per notebook, or `NOTEBOOKLM_RPC_TRANSPORT=cdp`).
+
+### Changed
+
+- Updated `pypdf` requirement to `>=5.0.0,<8.0` and refreshed lockfile ([#452](https://github.com/jacob-bd/gemini-notebook-mcp-cli/pull/452)).
+
+## [0.19.5] - 2026-12-14
+
+### Fixed
+
+- **Recover completed answers after a chat disconnect.** If a consumer chat stream drops, the CLI and MCP server can retrieve the saved answer and citations from chat history without resending the question. Recovery checks for up to 60 seconds within the remaining query budget. If the match is ambiguous or the answer arrives too late, you still get the original connection error. Thanks to [@flywinger](https://github.com/flywinger) for reproducing the issue and contributing the fix in [#449](https://github.com/jacob-bd/gemini-notebook-mcp-cli/pull/449).
+
+## [0.19.4] - 2026-12-13
+
+### Added
+
+- **Uniform comic PDF page normalization (`uniform_pages=True` / `--uniform`):** `download_artifact(artifact_type="comic", comic_format="pdf")` now inspects page boxes and flags `mixed_page_sizes` (with a hint when half-resolution revised pages are present). Passing `uniform_pages=True` (CLI: `nlm download comic --uniform`) losslessly scales smaller pages up to the largest page box locally via `pypdf` ([#448](https://github.com/jacob-bd/gemini-notebook-mcp-cli/issues/448)).
+- **Skill version drift detection & Claude upload reminders:** MCP server instructions now advertise the running server version so clients with outdated uploaded skills (e.g. Claude Desktop Chat/Cowork or claude.ai) warn immediately on turn 0, and `server_info` returns `recommended_skill_version`. `nlm skill package` records the last packaged version; `nlm skill list` and `nlm skill update` now remind users about the manual upload split and warn when the last packaged zip is behind the installed version, and `nlm skill update --package` rebuilds `nlm-skill.zip` in one step ([#448](https://github.com/jacob-bd/gemini-notebook-mcp-cli/issues/448)).
+- **`elapsed_seconds` on active studio artifacts:** `studio_status` (both lean and detailed) now includes `elapsed_seconds` while an artifact is `queued` or `in_progress` ([#448](https://github.com/jacob-bd/gemini-notebook-mcp-cli/issues/448)).
+- **Active profile visibility on multi-profile creates:** `notebook_create` and `studio_create` now include `active_profile` (profile name only) whenever two or more profiles are saved ([#448](https://github.com/jacob-bd/gemini-notebook-mcp-cli/issues/448)).
+
+### Changed
+
+- **Bundled comic & QA skill improvements (`SKILL.md` and `references/studio-prompting-guide.md`):** Added style feasibility pre-checks (B&W/monochrome/screentone/photoreal/named artist), explicit length mapping (no `short` tier), "state in lettering, not in small props" + page-by-page state table guidance, zoomed full-resolution PNG crop QA for small stateful props, the cumulative-instruction rule + ~40% regenerate threshold for revisions, fiction `source_ids` scoping & kid-safe research filtering, and short-poll guidance for bridged/remote MCP clients with short per-call timeouts ([#448](https://github.com/jacob-bd/gemini-notebook-mcp-cli/issues/448)).
+
+### Fixed
+
+- Bounded explicit visual page-range selection (`--pages` / `pages`) to 1,000 unique pages and rejected oversized ranges before expansion. Thanks to [Math Shamenson (@insane66613)](https://github.com/insane66613) ([#446](https://github.com/jacob-bd/gemini-notebook-mcp-cli/pull/446)).
+- Restored prior visual page files on partial publication failure, cancelled and awaited sibling download tasks before staging cleanup, rejected symlink/non-regular output targets, and preserved successful exports when temporary-file cleanup fails transiently. Thanks to [Math Shamenson (@insane66613)](https://github.com/insane66613) ([#447](https://github.com/jacob-bd/gemini-notebook-mcp-cli/pull/447)).
+
 ## [0.19.3] - 2026-12-12
 
 ### Security

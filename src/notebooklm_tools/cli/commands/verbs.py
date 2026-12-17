@@ -117,15 +117,33 @@ def create_notebook_verb(
 def create_audio_verb(
     notebook: str = typer.Argument(..., help="Notebook ID or alias"),
     format_opt: str | None = typer.Option(
-        None, "--format", "-f", help="Audio format (deep_dive/brief/critique/debate)"
+        None, "--format", "-f", help="Audio format (deep_dive/brief/critique/debate/immersive)"
     ),
     length: str | None = typer.Option(
-        None, "--length", "-l", help="Audio length (short/default/long)"
+        None, "--length", "-l", help="Audio length for classic formats (short/default/long)"
+    ),
+    minutes: int | None = typer.Option(
+        None,
+        "--minutes",
+        "-m",
+        help="Target duration in minutes for Immersive Audio (5, 10, 20, 30, 40; default: 5)",
+    ),
+    archetype: str | None = typer.Option(
+        None,
+        "--archetype",
+        help="Optional Immersive show archetype ID (e.g. news_brief, qa_triage_desk)",
+    ),
+    show_json: str | None = typer.Option(
+        None,
+        "--show-json",
+        help="Optional Immersive show spec JSON string or @file.json",
     ),
     language: str | None = typer.Option(
         None, "--language", help="BCP-47 language code (en, es, fr, de, ja)"
     ),
-    focus: str | None = typer.Option(None, "--focus", help="Optional focus topic"),
+    focus: str | None = typer.Option(
+        None, "--focus", help="Optional focus topic or custom Immersive show prompt"
+    ),
     source_ids: str | None = typer.Option(
         None, "--source-ids", "-s", help="Comma-separated source IDs"
     ),
@@ -138,6 +156,9 @@ def create_audio_verb(
         notebook_id=notebook,
         format=format_opt or "deep_dive",
         length=length or "default",
+        minutes=minutes,
+        archetype=archetype,
+        show_json=show_json,
         language=language or "",
         focus=focus,
         source_ids=source_ids,
@@ -1120,11 +1141,27 @@ def download_audio_verb(
     notebook: str = typer.Argument(..., help="Notebook ID or alias"),
     output: str | None = typer.Option(None, "--output", "-o", help="Output filename"),
     artifact_id: str | None = typer.Option(None, "--id", help="Specific artifact ID"),
+    audio_format: str = typer.Option(
+        "audio",
+        "--format",
+        "-f",
+        help="Download format: audio (m4a, default) or video (visualizer mp4 when available)",
+    ),
+    as_video: bool = typer.Option(
+        False,
+        "--video",
+        help="Download as visualizer video (.mp4) instead of audio (.m4a)",
+    ),
     no_progress: bool = typer.Option(False, "--no-progress", help="Disable download progress bar"),
 ) -> None:
-    """Download audio overview."""
+    """Download audio overview (or visualizer video with --video)."""
     download_audio(
-        notebook_id=notebook, output=output, artifact_id=artifact_id, no_progress=no_progress
+        notebook_id=notebook,
+        output=output,
+        artifact_id=artifact_id,
+        audio_format=audio_format,
+        as_video=as_video,
+        no_progress=no_progress,
     )
 
 
@@ -1212,6 +1249,11 @@ def download_comic_verb(
         "-p",
         help="Specific 1-based page numbers or ranges for --format png/jpg (e.g. '2' or '1,3-5')",
     ),
+    uniform: bool = typer.Option(
+        False,
+        "--uniform",
+        help="Normalize mixed PDF page sizes (e.g. half-res revised pages) to a uniform page box",
+    ),
 ) -> None:
     """Download comic (PDF or PNG/JPG images)."""
     download_comic(
@@ -1221,6 +1263,7 @@ def download_comic_verb(
         no_progress=no_progress,
         format=format,
         pages=pages,
+        uniform=uniform,
     )
 
 
