@@ -523,7 +523,7 @@ questions across duration, format, hosts/voices, music/soundscape, pace, and ton
    and per-page `pages` metadata (`caption`, full intended panel script `text`, and
    `width`/`height`).
 3. **Download** once `completed` (idempotent — safe to retry after any timeout):
-   - PDF: `download_artifact(artifact_type="comic", output_path="comic.pdf", artifact_id=..., uniform_pages=True)` (pass `uniform_pages=True` / CLI `--uniform` after revisions to normalize mixed half-res page sizes into a uniform PDF box) or `nlm download comic <nb-id> --id <comic-id> [--uniform]`.
+   - PDF: `download_artifact(artifact_type="comic", output_path="comic.pdf", artifact_id=...)` or `nlm download comic <nb-id> --id <comic-id>`.
    - Images (best for AI visual review — no PDF conversion needed): use `"jpg"` for
      ~6× smaller full-resolution JPEGs (~1 MB, stays under 5 MB vision API limits) or
      `"png"` for lossless deliverables and zoomed crops:
@@ -581,8 +581,7 @@ two-pass rule:
      from rounds 1..N in one call** (otherwise earlier fixes are lost). If >~40% of pages
      need visual edits, regenerating fresh usually looks cleaner than mostly half-res
      revisions. Check `width`/`height` across `pages` in `studio_status(include_details=True)`
-     and download the final PDF with `uniform_pages=True` (`--uniform`) whenever page
-     sizes are mixed.
+     and flag mixed page sizes to the user before delivering.
    - **Post-approval cleanup:** Because each `studio_revise` creates a brand-new
      artifact (`Title`, `Title (2)`, `Title (3)`), once the user signs off on the final
      version, offer to delete the older superseded drafts (require explicit approval
@@ -814,7 +813,7 @@ nlm download file <nb-id> --id <artifact-id> --output export.bin  # Generic type
 nlm download slide-deck <nb-id> --output slides.pdf                  # PDF (default)
 nlm download slide-deck <nb-id> --output slides.pptx --format pptx   # PPTX
 nlm download slide-deck <nb-id> --output slides_img --format jpg     # Per-slide JPGs/PNGs (optional --pages 1,3-5)
-nlm download comic <nb-id> --output comic.pdf --uniform              # Comic PDF (--uniform normalizes mixed page sizes)
+nlm download comic <nb-id> --output comic.pdf                         # Comic PDF
 nlm download comic <nb-id> --output comic_pages --format jpg         # Per-page JPGs (~1 MB) or --format png (lossless); optional --pages 2,4
 nlm download site <nb-id> --output app.html                      # Interactive site (HTML)
 nlm download quiz <nb-id> --output quiz.html --format html    # Also: json, markdown

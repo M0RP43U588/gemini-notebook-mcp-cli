@@ -198,7 +198,7 @@ nlm download slide-deck <notebook> --id <artifact-id> --format png --output slid
 nlm download slide-deck <notebook> --id <artifact-id> --format jpg --pages 1,3-5 --output slides_jpg
 nlm download infographic <notebook> --id <artifact-id> --output infographic.png
 nlm download comic <notebook> --id <artifact-id> --output comic.pdf
-nlm download comic <notebook> --id <artifact-id> --uniform --output comic.pdf
+nlm download comic <notebook> --id <artifact-id> --output comic.pdf
 nlm download comic <notebook> --id <artifact-id> --format jpg --output comic_pages
 nlm download comic <notebook> --id <artifact-id> --format png --pages 2 --output page2.png
 nlm download site <notebook> --id <artifact-id> --output app.html
