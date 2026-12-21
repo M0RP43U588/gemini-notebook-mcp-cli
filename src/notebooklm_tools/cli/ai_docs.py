@@ -108,7 +108,7 @@ nlm status artifacts <notebook>
 | `nlm slides` | Create and revise slide decks (create, revise) |
 | `nlm infographic` | Create infographics (create) |
 | `nlm comic` | Create and revise comics as PDF (create, revise) |
-| `nlm site` | Create interactive sites / HTML web apps (create) |
+| `nlm site` | Create Sites (interactive HTML web apps) (create) |
 | `nlm video` | Create video overviews (create) |
 | `nlm data-table` | Create data tables (create) |
 | `nlm share` | Manage notebook sharing (status, public, private, invite) |
@@ -538,18 +538,27 @@ nlm comic create <notebook-id> --style watercolor --length long --orientation po
 nlm create comic <notebook-id> --style watercolor --confirm
 ```
 
-#### Interactive Site (HTML Web App)
+#### Sites (Interactive HTML Web App)
+
+Matches Gemini Notebook's native **Sites** Studio artifact. `--focus` is optional: leave it empty to let Gemini Notebook design the Site automatically from your sources, or pass a custom brief.
 
 **Noun-First:**
 ```bash
+nlm site create <notebook-id> --confirm
 nlm site create <notebook-id> --focus "Detailed creative UX brief..." --confirm
 nlm site create <notebook-id> --focus "..." --language es --source-ids <id1,id2> --confirm
+nlm studio status <notebook-id> --artifact-id <site-id> --full  # View prompt & sources
+nlm studio rename <site-id> "New Title"                         # Rename Site
+nlm share status <notebook-id> --artifact-id <site-id>          # Direct share link
+nlm download site <notebook-id> --id <site-id>                  # Download HTML
+nlm download all <notebook-id>                                  # Download all artifacts incl. site (.html)
 # Takes 2-5 minutes. Generates a self-contained downloadable HTML app.
 # Cannot be edited in place: revisions rebuild from scratch with a full cumulative brief.
 ```
 
 **Verb-First:**
 ```bash
+nlm create site <notebook-id> --confirm
 nlm create site <notebook-id> --focus "Detailed creative UX brief..." --confirm
 ```
 
@@ -789,7 +798,7 @@ nlm skill list                              # Show installation status for all t
 nlm skill install <tool>                    # Install at user level (default)
 nlm skill install <tool> --level project    # Install at project level
 nlm skill update                            # Update all outdated skills
-nlm skill package                           # Create ~/Downloads/nlm-skill.zip to upload in Claude Desktop / claude.ai (Customize > Skills > Add)
+nlm skill package                           # Create ~/Downloads/nlm-skill-v<version>.zip to upload in Claude Desktop / claude.ai / Gemini app (Customize > Skills > Add)
 nlm skill update <tool>                     # Update a specific tool's skill
 nlm skill uninstall <tool>                  # Remove installed skill
 nlm skill show                              # Display skill content
@@ -932,7 +941,7 @@ command without `--scope user` configures the current workspace.
 
 **Wizard menu:** Show my tools' status · Add the MCP to my tools/agents · Add the skill to my tools/agents · Remove an MCP or skill · Copy MCP setup for a tool not listed · Exit. Only detected tools are listed; nothing is pre-selected in the connect and remove lists; Esc goes back. The wizard needs a real terminal (it exits with a hint when run non-interactively).
 
-**Claude Desktop Chat/Cowork and claude.ai:** they only load skills uploaded to the user's account. `nlm skill package` (or the wizard's **Claude Desktop / claude.ai** skill row) writes `~/Downloads/nlm-skill.zip`; upload via Customize → Skills → Add.
+**Claude Desktop Chat/Cowork, claude.ai, and Gemini app:** they only load skills uploaded to the user's account. `nlm skill package` (or the wizard's **Claude Desktop / claude.ai / Gemini app** skill row) writes `~/Downloads/nlm-skill-v<version>.zip`; upload via Customize → Skills → Add.
 
 **Guided Removal & Recovery:** Run `nlm setup` and choose **Remove an MCP or skill** to review and remove MCP configurations or skills with separate default-No confirmations. Before any modification, backups are saved to `~/.notebooklm-mcp-cli/backups/`. Files with JSONC comments are left unchanged and reported for manual removal.
 
@@ -1089,7 +1098,7 @@ nlm create mindmap <notebook-id> --confirm
 nlm create slides <notebook-id> --confirm
 nlm create infographic <notebook-id> --confirm
 nlm create comic <notebook-id> --confirm
-nlm create site <notebook-id> --focus "Detailed creative UX brief..." --confirm
+nlm create site <notebook-id> --confirm
 
 # Check all statuses
 nlm status artifacts <notebook-id> --full

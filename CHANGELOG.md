@@ -7,6 +7,53 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-20
+
+### Added
+
+- **Native Sites Studio artifact alignment (`site`):**
+  - **Optional prompt support:** Removed the required-prompt gate in `services/studio.py`, `nlm site create`, `nlm create site`, and MCP `studio_create(artifact_type="site")` so Sites match Gemini Notebook's native **Sites** Studio tile (`aria-required="false"`). Leave `--focus` / `focus_prompt` empty for an auto-designed Site, or pass a creative brief for custom interactive apps.
+  - **Full "View prompt and sources" details (`site_language` + terminal Details block):** Extracted `site_language` (`artifact[24][5][2]`) into `studio_status`, `ArtifactInfo`, and `JsonFormatter`. Updated `TableFormatter` (`nlm studio status --full`) to fall back to `artifact_url` in the URL column and print a clean, Rich-escaped **Details** block with untruncated `URL`, `Prompt`, `Sources`, `Language`, and `Filename`.
+  - **Full Studio lifecycle parity & documentation:** Verified and documented Sites creation (with and without prompt), inspecting prompt/sources/language/filename/direct link, renaming (`nlm studio rename` / `studio_status(action="rename")`), downloading (`nlm download site` and `nlm download all --types site`), sharing direct `artifact_url` links (`nlm share ... --artifact-id`), and deleting across CLI docs, MCP guides, `API_REFERENCE.md`, `MCP_CLI_TEST_PLAN.md`, and bundled `SKILL.md` / reference guides.
+
+### Fixed
+
+- **Clean errors for bad cookie files in `nlm login --manual --file`:** Directories, non-UTF-8/binary files, and unreadable files now raise clean `AuthenticationError` messages with hints instead of raw tracebacks, and UTF-8 BOM files (such as Windows Notepad exports) parse cleanly while preserving pipe input (`--file <(pbpaste)`, `/dev/stdin`). Thanks to [@vinilpolepalli](https://github.com/vinilpolepalli) for contributing the fix ([#454](https://github.com/jacob-bd/gemini-notebook-mcp-cli/pull/454)).
+- **Type-10 metadata guard & Rich markup safety:** Restricted type-10 `site_options` parsing strictly to `site` artifacts (preventing non-site Excel/file exports from reading bogus prompt/language fields) and escaped all `TableFormatter` cells and `None` fields cleanly.
+
+## [0.20.3] - 2026-12-18
+
+### Fixed
+
+- **Universal skill zip compatibility for Gemini app and Claude:** Fixed two validation failures that caused the Gemini Mac app to reject `nlm-skill-v<version>.zip` (`SkillValidationError code=4` and `saveSkill() INVALID_ARGUMENT code=3`) while keeping full compatibility with Claude Desktop and claude.ai:
+  - Shortened the `SKILL.md` frontmatter description to a clean 211-character plain-text summary (no backticks or nested quotes).
+  - Replaced six invalid `https://...` / `https://youtube.com/...` placeholder URLs in `SKILL.md` with valid example URLs (`https://example.com/page` and `https://www.youtube.com/watch?v=VIDEO_ID`).
+  - Fixed a stray 4-backtick code fence around CLI Authentication in `SKILL.md`.
+  - Wrote explicit Unix directory (`0755`) and regular-file (`0644`) zip entry metadata in `nlm skill package` (and set `0644` permissions on the generated zip archive).
+
+### Changed
+
+- **Unified Claude + Gemini upload option in `nlm setup` and docs:** Renamed the single upload-zip row from **Claude Desktop / claude.ai** to **Claude Desktop / claude.ai / Gemini app** across `nlm setup`, `nlm skill list/update/package`, upload instructions, `README.md`, and guides — one `nlm-skill-v<version>.zip` works for all three.
+
+## [0.20.2] - 2026-12-18
+
+### Changed
+
+- **Versioned Claude skill upload zip (`nlm-skill-v<version>.zip`):** `nlm skill package`, `nlm skill update --package`, and the `nlm setup` wizard now include the package version in the zip filename (for example, `nlm-skill-v0.20.2.zip`) while keeping the internal `nlm-skill/` folder structure required by Claude Desktop and claude.ai, preventing filename collisions across upgrades.
+- **Intuitive single-item selection in `nlm setup`:** Across all checkbox pickers (MCP tools, skills, removals, and credential protection), pressing **Enter** with nothing checked now selects the currently highlighted row directly, while **Space** remains available for multi-select and **Esc** goes back.
+- **Claude Desktop / claude.ai zip status visibility in `nlm setup`:** The **Add the skill** picker and **Show my tools' status** table now surface the packaged upload zip version (missing, upgrade available, or up to date) instead of hiding Claude Desktop skills as `n/a`, and skill result tables display styled green checkmarks and human-readable target labels (`Claude Desktop / claude.ai`).
+- **Bundled AI skill best practices (`SKILL.md` and references):**
+  - **Comics:** Added a live-verified **Text Series Bible** continuity workflow triggered automatically for sequels, Part 2s, next chapters, or recurring characters (explicitly warning not to re-upload rendered comic images/PDFs containing illustrated faces, which NotebookLM rejects with `status: 3`), plus explicit title/`THE END` bookends, one-beat-per-panel pacing, and within-theme texture cues.
+  - **Immersive Audio:** Added the 3–10 focused source sweet spot, explicit anti-hype/anti-cliché guardrails, and exact-figure verification caveats.
+  - **Interactive Sites:** Added the in-app Source Citation Drawer pattern and a blueprint-first schema extraction pipeline for complex multi-source dashboards.
+- **README hero banner refresh:** Replaced `docs/media/header.jpg` with an updated widescreen architecture banner highlighting the CLI, MCP server, AI skill, supported clients, and Studio outputs.
+
+### Fixed
+
+- **Silent bounce-back on skill picker:** Fixed an issue where pressing **Enter** on a highlighted item (such as **Claude Desktop / claude.ai**) without first pressing **Space** returned silently to the main menu with no output.
+- **All-connected MCP picker crash:** Guarded `nlm setup` → **Add the MCP** when every detected tool is already connected instead of raising an `AttributeError` inside `questionary`.
+- **Consistent Esc navigation in Credential Protection:** Wired the remaining confirm and profile-picker prompts in Credential Protection through `ask_with_back` / `ask_checkbox_with_back` so **Esc** goes back from every screen.
+
 ## [0.20.1] - 2026-12-15
 
 ### Added

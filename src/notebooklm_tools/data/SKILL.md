@@ -1,7 +1,7 @@
 ---
 name: nlm-skill
-version: "0.20.1"
-description: 'Expert guide for the Gemini Notebook (formerly Google NotebookLM) CLI (`nlm`) and MCP server - interfaces for Gemini Notebook. Use this skill when users want to interact with Gemini Notebook programmatically, including: creating/managing notebooks, checking plan usage and quota windows, adding sources (URLs, YouTube, text, Google Drive), generating content (podcasts, immersive audio shows, reports, interactive reports, interactive sites/web apps, quizzes, flashcards, mind maps, slides, infographics, comics, videos, data tables), conducting research, chatting with sources, or automating Gemini Notebook workflows. Triggers on mentions of "nlm", "notebooklm", "Gemini Notebook", "plan usage", "quota", "podcast generation", "audio overview", "immersive audio", "immersive overview", "immersive show", "comic", "interactive site", "interactive app", "make me a site", "web app", "interactive report", "lesson report", "refactor document", "critique draft", or any Gemini Notebook-related automation task.'
+version: "0.21.0"
+description: Expert guide for Gemini Notebook (formerly NotebookLM) via nlm CLI and MCP server. Use for notebooks, sources, research, cited chat, and Studio artifacts like podcasts, immersive audio, comics, video, and sites.
 ---
 
 # Gemini Notebook CLI & MCP Expert
@@ -65,7 +65,7 @@ nlm usage --json        # Return usage data as machine-readable JSON
 10. **DO NOT launch REPL**: Never use `nlm chat start` - it opens an interactive REPL that AI tools cannot control. Use `nlm notebook query` for one-shot Q&A instead.
 11. **Choose output format wisely**: Default output (no flags) is compact and token-efficient—use it for status checks. Use `--quiet` to capture IDs for piping. Only use `--json` when you need to parse specific fields programmatically.
 12. **Use `--help` when unsure**: Run `nlm <command> --help` to see available options and flags for any command.
-13. **Studio: fast track by default**: Infer format/style/prompt silently—one compact line, then `studio_create(confirm=True)`. No intake questionnaires. Fast track reduces clarifying questions, not the confirm gate. **Immersive audio (`audio_format="immersive"`), cinematic video, and interactive sites (`site`) are always guided** — read **[references/immersive-audio-guide.md](references/immersive-audio-guide.md)** before creating an immersive audio show (fetch live suggested shows first, then ask concise tailoring questions across duration, show format, hosts/voice persona, music/soundscape, pace, and tone) and **[references/interactive-sites-guide.md](references/interactive-sites-guide.md)** before building a site. Full preview only when vague, high-stakes, immersive audio, cinematic, interactive site, or user asks. See **[references/studio-prompting-guide.md](references/studio-prompting-guide.md)**.
+13. **Studio: fast track by default**: Infer format/style/prompt silently—one compact line, then `studio_create(confirm=True)`. No intake questionnaires. Fast track reduces clarifying questions, not the confirm gate. **Immersive audio (`audio_format="immersive"`), cinematic video, and custom interactive sites (`site`) are guided** — read **[references/immersive-audio-guide.md](references/immersive-audio-guide.md)** before creating an immersive audio show (fetch live suggested shows first, then ask concise tailoring questions across duration, show format, hosts/voice persona, music/soundscape, pace, and tone) and **[references/interactive-sites-guide.md](references/interactive-sites-guide.md)** before building a custom site (native Sites also supports omitting `focus_prompt` for a quick auto-designed site). Full preview only when vague, high-stakes, immersive audio, cinematic, custom site, or user asks. See **[references/studio-prompting-guide.md](references/studio-prompting-guide.md)**.
 14. **Check plan usage before quota-limited work**: Run `nlm usage` (MCP: `usage_get`) before expensive chat or Studio work when budget availability matters. It reports measured compute usage, remaining percentage, and UTC reset times for the rolling and weekly windows. If the check returns an authentication error, refresh the session instead of treating the allowance as exhausted.
 
 **Current MCP surface:** 54 tools. Consolidated action tools include `note`,
@@ -84,8 +84,8 @@ User wants to...
 │   └─► nlm login → nlm notebook create "Title"
 │
 ├─► Add content to a notebook
-│   ├─► From a URL/webpage → nlm source add <nb-id> --url "https://..."
-│   ├─► From YouTube → nlm source add <nb-id> --url "https://youtube.com/..."
+│   ├─► From a URL/webpage → nlm source add <nb-id> --url "https://example.com/page"
+│   ├─► From YouTube → nlm source add <nb-id> --url "https://www.youtube.com/watch?v=VIDEO_ID"
 │   ├─► From pasted text → nlm source add <nb-id> --text "content" --title "Title"
 │   ├─► From Google Drive → nlm source add <nb-id> --drive <doc-id> --type doc
 │   └─► Discover new sources → nlm research start "query" --notebook-id <nb-id>
@@ -101,8 +101,8 @@ User wants to...
 │   ├─► Written summary → nlm report create <nb-id> --confirm
 │   ├─► Study materials → nlm quiz/flashcards create <nb-id> --confirm
 │   ├─► Visual content → nlm mindmap/slides/infographic/comic create <nb-id> --confirm
-│   ├─► Interactive site / HTML app → nlm site create <nb-id> --focus "..." --confirm
-│   │   (ALWAYS guided: read references/interactive-sites-guide.md first!)
+│   ├─► Sites (interactive web app / HTML) → nlm site create <nb-id> [--focus "..."] --confirm
+│   │   (Optional prompt; read references/interactive-sites-guide.md for custom apps!)
 │   ├─► Video → nlm video create <nb-id> --confirm
 │   └─► Extract data → nlm data-table create <nb-id> "description" --confirm
 │
@@ -161,8 +161,6 @@ Or manually save cookies via MCP (fallback):
 mcp__gemini-notebook-mcp__save_auth_tokens(cookies="<cookie_header>")
 ```
 
-````
-
 #### CLI Authentication
 
 ```bash
@@ -184,7 +182,7 @@ nlm auth storage set file           # Decrypt credentials back to plain files (d
 nlm auth storage resolve file       # Resolve conflict: keep plain files, discard encrypted
 nlm auth storage resolve protected  # Resolve conflict: keep encrypted, discard plain files
 nlm auth storage relocate           # Re-bind credentials after moving storage directory
-````
+```
 
 > **Agent Note**: Document and support `nlm auth storage` when diagnosing auth issues or when requested by the user, but do not proactively nag or prompt users to switch storage modes.
 
@@ -352,8 +350,8 @@ require `confirm=True`; `reorganize(unlabeled_only=True)` does not.
 
 ```bash
 # Adding sources
-nlm source add <nb-id> --url "https://..."           # Web page
-nlm source add <nb-id> --url "https://youtube.com/..." # YouTube video
+nlm source add <nb-id> --url "https://example.com/page"           # Web page
+nlm source add <nb-id> --url "https://www.youtube.com/watch?v=VIDEO_ID" # YouTube video
 nlm source add <nb-id> --text "content" --title "X"  # Pasted text
 nlm source add <nb-id> --drive <doc-id>              # Defaults to Drive doc
 nlm source add <nb-id> --drive <doc-id> --type slides # Explicit type
@@ -449,7 +447,7 @@ Use `studio_create` with `artifact_type` and type-specific options. All require 
 | `slide_deck`  | `slide_format`: detailed_deck/presenter_slides, `slide_length`: short/default                                                                                                                                         |
 | `infographic` | `orientation`: landscape/portrait/square, `detail_level`: concise/standard/detailed, `infographic_style`: auto_select/sketch_note/professional/bento_grid/editorial/instructional/bricks/clay/anime/kawaii/scientific |
 | `comic`       | `comic_style`: default/watercolor/kawaii/fantasy, `comic_length`: one_page/medium/long, `orientation`: landscape/portrait (square is rejected). PDF output, 2-15 minutes to generate; rolled out per Google account |
-| `site`        | `focus_prompt` (REQUIRED — detailed creative UX/design brief), `language` (BCP-47). Self-contained HTML web app, 2-5 minutes to generate. **Always guided** — read [references/interactive-sites-guide.md](references/interactive-sites-guide.md) |
+| `site`        | Native **Sites** Studio tile (`nos_app`, type 10). `focus_prompt` (optional — omit for an auto-designed site, or pass a structured UX/design brief; web UI caps at 5,000 chars, direct RPC accepts longer briefs), `language` (BCP-47), `source_ids`. No native templates/themes/style presets. Self-contained HTML web app, 2-5 minutes. Full lifecycle: inspect prompt/sources/language/`artifact_url` via `studio_status`, rename, download `.html` / `download all`, share direct `artifact_url`, delete. Read [references/interactive-sites-guide.md](references/interactive-sites-guide.md) for custom apps |
 | `data_table`  | `description` (REQUIRED)                                                                                                                                                                                              |
 
 **Common options**: `source_ids`, `language` (BCP-47 code, including regional
@@ -514,6 +512,15 @@ questions across duration, format, hosts/voices, music/soundscape, pace, and ton
      `source_ids` to the story-bible / script text source. Don't mix style-reference web
      research into plot sources (it won't change the renderer and can leak unwanted
      plot/tone); for younger readers, drop forums, fan wikis, and mature reviews.
+   - **Multi-issue series & character continuity:** Trigger automatically when the user
+     asks for a **sequel, Part 2, next chapter, series, follow-up comic, or the same
+     characters** (or offer it when the notebook already has a completed comic). **Do not**
+     re-upload rendered comic images or PDFs containing illustrated faces as sources
+     (Google rejects them with `status: 3`). Instead, inspect the prior comic's
+     `studio_status(include_details=True)` script and a downloaded JPG (if vision is
+     available), add a **Text Series Bible** via `source_add(source_type="text")` locking
+     character appearances, outfits, setting, prior-chapter recap, and the next beat
+     sheet, then scope `source_ids` to that Series Bible plus the new topic sources.
 2. **Polling (short calls for bridged/remote clients):** Generation takes 2–15 minutes.
    Poll `studio_status` on short calls every 60–90 s (`elapsed_seconds` tracks wait
    time while `queued`/`in_progress`) until `completed` or `failed`. Never rely on a
@@ -604,13 +611,13 @@ loop. Do not start a second comic just because the first is still generating.
 - Download per-slide images (`slide_deck_format="jpg"` or `"png"`, optional `pages`) before/after revising to inspect and verify fixes visually
 - Poll `studio_status` after calling to check when the new deck is ready
 
-**Interactive Sites (`artifact_type="site"`):** Builds a standalone, self-contained HTML web application grounded in notebook sources (~2–5 minutes; 18+ Google accounts). **ALWAYS read [references/interactive-sites-guide.md](references/interactive-sites-guide.md) before creating or revising a site.**
+**Sites (`artifact_type="site"`):** Native Gemini Notebook **Sites** Studio tile (`data-artifact-type="nos_app"`, type code 10) that builds a standalone, self-contained HTML web application grounded in notebook sources (~2–5 minutes; 18+ Google accounts). The **Customize Sites** modal has **Language** (BCP-47, default `en`), **Sources** (`source_ids`), and an **optional prompt** (`Describe the site you want to create`, `maxlength="5000"` in the web UI). There are **no templates, visual style presets, layout chips, or themes** in the native UI — put any aesthetic/layout direction in `focus_prompt`. **Read [references/interactive-sites-guide.md](references/interactive-sites-guide.md) before crafting a custom site.**
 
-1. **Always guided:** Silently inspect sources first (`notebook_describe` + `notebook_get` / `source_list_drive(skip_freshness=True)` / targeted `notebook_query`), propose 3 creative notebook-specific concepts if open-ended, confirm audience/widgets/visual style/language in one turn, and write a dense, structured brief (~1,800–3,500 chars by default so it stays under the ~3,800-char web chat paste limit; direct `studio_create` supports longer briefs up to 10,000+ chars when needed) with bold art direction (avoid sterile flat/minimal prompts unless requested).
-2. **Create directly via Studio:** `studio_create(notebook_id, artifact_type="site", focus_prompt="...", language="en", source_ids=..., confirm=True)` (CLI: `nlm site create <nb-id> --focus "..." --confirm`). Not available through `batch` or `pipeline`.
-3. **Download & QA:** Poll `studio_status` (or use `download_artifact(notebook_id, artifact_type="site", output_path="app.html", artifact_id=..., wait=True, wait_timeout=600)` / `nlm download site <nb-id> --id <id> -o app.html`). Spot-check facts and quiz keys against sources.
-4. **Revisions:** Sites **cannot be edited in place** — every call builds a new site from scratch and cannot see prior sites. Patch tiny fixes locally in the downloaded `.html`; for structural changes, read `custom_instructions` from `studio_status(notebook_id, artifact_id=<site-id>, include_details=True)` and send a **complete cumulative standalone brief**.
-5. **Privacy:** Built-in NotebookLM Share exposes the entire notebook and sources — share/host the downloaded `.html` instead for sensitive data.
+1. **Optional prompt vs. guided brief:** Omit `focus_prompt` (or pass empty/`null`) to let Gemini Notebook auto-design a site from your sources. For a tailored interactive app, follow the guided workflow in `references/interactive-sites-guide.md` (silently inspect sources first, propose 3 concepts if open-ended, confirm preferences in one turn, and write a dense structured brief). Direct `studio_create` supports both short briefs (~1,800–3,500 chars recommended) and longer briefs up to 10,000+ chars without truncation; the web UI modal caps pasted prompts at 5,000 chars.
+2. **Create directly via Studio:** `studio_create(notebook_id, artifact_type="site", focus_prompt="...", language="en", source_ids=..., confirm=True)` (omit `focus_prompt` for an auto-designed site). CLI: `nlm site create <nb-id> [--focus "..."] [--language en] [--source-ids <ids>] --confirm` (or verb-first `nlm create site`). Not available through `batch` or `pipeline`.
+3. **Inspect metadata, rename & download:** Poll `studio_status(notebook_id, artifact_id=<site-id>, include_details=True)` (CLI: `nlm studio status <nb-id> --artifact-id <id> --full [--json]`) to view `title`, `custom_instructions` (prompt), `source_ids`, `site_language`, `download_filename`, `mime_type`, and `artifact_url`. Rename with `studio_status(notebook_id, action="rename", artifact_id=<site-id>, new_title="...")` (CLI: `nlm studio rename <artifact-id> "<new-title>"` or `nlm rename studio`). Download with `download_artifact(notebook_id, artifact_type="site", output_path="app.html", artifact_id=<site-id>, wait=True, wait_timeout=600)` (CLI: `nlm download site <nb-id> --id <id> -o app.html`), or export all completed artifacts including Sites as `.html` with `download_all_artifacts` / `nlm download all`. Spot-check facts and quiz keys against sources.
+4. **Revisions & delete:** Sites have **no in-place revise/edit** in Google's UI — every `studio_create` call builds a new site from scratch and cannot see prior sites. Patch tiny fixes locally in the downloaded `.html`; for structural redesigns, read `custom_instructions` from `studio_status(include_details=True)` and generate a new Site with a **complete cumulative standalone brief**. Delete with `studio_delete` / `nlm studio delete`.
+5. **Sharing & privacy:** Pass `artifact_id` to `notebook_share_status` / `notebook_share_public` / `notebook_share_invite` (CLI: `nlm share status|public|invite <nb-id> --artifact-id <id>`) to retrieve the direct `artifact_url`. Gemini Notebook does not offer standalone public site hosting — sharing uses the notebook's permissions and exposes the entire notebook and its sources. Download and host the `.html` independently for private or standalone sharing.
 
 #### CLI Commands
 
@@ -691,10 +698,11 @@ nlm comic revise <id> <comic-id> --page '2 Make it night time' --confirm   # als
 # Lengths: one_page, medium, long
 # Orientations: landscape, portrait (square is not supported)
 
-# Interactive Site / HTML Web App (2-5 minutes to generate; ALWAYS guided)
-nlm site create <id> --focus "Detailed creative UX brief..." --confirm
+# Sites / HTML Web App (native Studio tile, 2-5 min; --focus is optional)
+nlm site create <id> --confirm                                               # Auto-designed site
+nlm site create <id> --focus "Detailed creative UX brief..." --confirm       # Custom interactive app
 nlm site create <id> --focus "..." --language es --source-ids <id1,id2> --confirm
-nlm create site <id> --focus "..." --confirm   # verb-first
+nlm create site <id> [--focus "..."] --confirm                               # verb-first
 
 # Video
 nlm video create <id> --confirm
@@ -716,7 +724,7 @@ nlm data-table create <id> "Extract all dates and events" --confirm
 
 **Fast track (default):** Silently infer (user message → notebook title → `notebook_describe` if needed) → **minimal** 1–3 sentence prompt with grounding anchor → one-line notice → `studio_create(confirm=True)`. Never run multi-question intake.
 
-**Guided preview (exception):** Vague request, **any cinematic video**, **any interactive site**, high-stakes deliverable, empty notebook, or user asks → show settings + **full** prompt → one optional refine → generate.
+**Guided preview (exception):** Vague request, **any cinematic video**, **custom interactive sites**, high-stakes deliverable, empty notebook, or user asks → show settings + **full** prompt → one optional refine → generate.
 
 **Grounding anchor (every prompt):** `Use only uploaded sources. Do not invent statistics, quotes, or examples not in the sources.`
 
@@ -744,7 +752,7 @@ nlm data-table create <id> "Extract all dates and events" --confirm
 | Live presentation        | slide_deck: `presenter_slides`                      |
 | LinkedIn visual          | infographic: `square`, `concise`, `bento_grid`      |
 | Comic / story page       | comic: `watercolor` or `kawaii`, `medium`, `portrait` |
-| Interactive web app/site | site: **always guided** — read `references/interactive-sites-guide.md` |
+| Interactive web app/site | site: optional prompt for auto-design; guided for custom apps — read `references/interactive-sites-guide.md` |
 | Custom report            | report: `Create Your Own` + `custom_prompt`         |
 | Structured extraction    | data_table: explicit column schema in `description` |
 
@@ -1059,11 +1067,11 @@ nlm skill update                            # Update all outdated skills
 nlm skill update <tool>                     # Update specific skill (e.g., claude-code)
 nlm skill install <tool>                    # Install skill
 nlm skill uninstall <tool>                  # Uninstall skill
-nlm skill package                           # ~/Downloads/nlm-skill.zip for Claude Desktop / claude.ai
+nlm skill package                           # ~/Downloads/nlm-skill-v<version>.zip for Claude Desktop / claude.ai / Gemini app
 ```
 
 Claude Desktop's Chat and Cowork tabs (and claude.ai) only load skills uploaded
-to the user's Claude account: upload `nlm-skill.zip` via **Customize → Skills →
+to the user's Claude account: upload `nlm-skill-v<version>.zip` via **Customize → Skills →
 Add**. The desktop app's Code tab is Claude Code and uses `~/.claude/skills/`.
 
 **Verb-first aliases**: `nlm update skill`, `nlm list skills`, `nlm install skill`
@@ -1103,7 +1111,7 @@ batch(action="studio", artifact_type="audio", tags="research", confirm=True)
 nlm batch query "What are the key takeaways?" --notebooks "id1,id2"
 nlm batch query "Summarize" --tags "ai,research"      # Query by tag
 nlm batch query "Summarize" --all                      # Query ALL notebooks
-nlm batch add-source "https://..." --notebooks "id1,id2"
+nlm batch add-source "https://example.com/page" --notebooks "id1,id2"
 nlm batch create "Project A, Project B, Project C"     # Create multiple
 nlm batch delete --notebooks "id1,id2" --confirm       # Delete multiple
 nlm batch studio audio --tags "research"                   # Generate across notebooks
@@ -1137,15 +1145,15 @@ Define and execute multi-step notebook workflows. Three built-in pipelines plus 
 
 ```python
 pipeline(action="list")  # List available pipelines
-pipeline(action="run", notebook_id="...", pipeline_name="ingest-and-podcast", input_url="https://...")
+pipeline(action="run", notebook_id="...", pipeline_name="ingest-and-podcast", input_url="https://example.com/page")
 ```
 
 #### CLI Commands
 
 ```bash
 nlm pipeline list                                         # List available pipelines
-nlm pipeline run ingest-and-podcast --notebook <id> --input-url "https://..."
-nlm pipeline run research-and-report --notebook <id> --input-url "https://..."
+nlm pipeline run ingest-and-podcast --notebook <id> --input-url "https://example.com/page"
+nlm pipeline run research-and-report --notebook <id> --input-url "https://example.com/page"
 nlm pipeline run multi-format --notebook <id>             # Audio + report + flashcards
 nlm pipeline create my-pipeline --file pipeline.yaml
 ```

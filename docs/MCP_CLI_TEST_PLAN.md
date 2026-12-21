@@ -794,6 +794,38 @@ Comics are rolled out per Google account; if the account does not have Comic yet
 
 ---
 
+### Test 5.6c - Create Site (Auto-Designed, No Prompt)
+**Tool:** `studio_create`
+**CLI:** `nlm site create [notebook_id] --confirm`
+
+**Prompt:**
+```
+Create a site for notebook [notebook_id] with no prompt:
+- artifact_type: site
+- confirm: True
+```
+
+**Expected:** Native Sites artifact (type 10, `nos_app`) starts generating with no `focus_prompt` required. Takes ~2–5 minutes.
+
+---
+
+### Test 5.6d - Create Site (With Custom Focus Prompt)
+**Tool:** `studio_create`
+**CLI:** `nlm site create [notebook_id] --focus "Interactive summary showcase with filter tabs and comparison table." --language en --confirm`
+
+**Prompt:**
+```
+Create a site for notebook [notebook_id]:
+- artifact_type: site
+- focus_prompt: "Interactive summary showcase with filter tabs and comparison table."
+- language: en
+- confirm: True
+```
+
+**Expected:** Site generation started. Poll `studio_status` until `completed`. Save `artifact_id` for Tests 5.10b, 5.11b, 6.5c, 7.1b, and 10.1b.
+
+---
+
 ### Test 5.7 - Create Slide Deck
 **Tool:** `studio_create`
 **CLI:** `nlm slides create [notebook_id] --format detailed_deck --length short --confirm`
@@ -869,6 +901,14 @@ Check studio content generation status for notebook [notebook_id].
 
 ---
 
+### Test 5.10b - Inspect Site Metadata (Prompt, Sources, Language, URL)
+**Tool:** `studio_status`
+**CLI:** `nlm studio status [notebook_id] --artifact-id [site_id] --full --json`
+
+**Expected:** Response returns `title`, `custom_instructions` (prompt, or empty/null for auto-designed), `source_ids`, `site_language`, `download_filename`, `mime_type` (`text/html`), and `artifact_url`.
+
+---
+
 ### Test 5.11 - Rename Studio Artifact
 **Tool:** `studio_status` (with action="rename")
 **CLI:** `nlm studio rename [artifact_id] "My Renamed Podcast"`
@@ -882,6 +922,14 @@ Rename artifact [artifact_id] in notebook [notebook_id] to "My Renamed Podcast".
 ```
 
 **Expected:** Artifact renamed successfully.
+
+---
+
+### Test 5.11b - Rename Site
+**Tool:** `studio_status` (with action="rename")
+**CLI:** `nlm studio rename [site_id] "Renamed Interactive Site"`
+
+**Expected:** Site renamed successfully; reflected in subsequent `studio_status`.
 
 ---
 
@@ -1017,6 +1065,24 @@ Download the completed comic for notebook [notebook_id]:
 
 ---
 
+### Test 6.5c - Download Site
+**Tool:** `download_artifact`
+**CLI:** `nlm download site [notebook_id] --id [site_id] --output site.html`
+
+**Prompt:**
+```
+Download the completed site for notebook [notebook_id]:
+- artifact_type: site
+- artifact_id: [site_id]
+- output_path: site.html
+- wait: True
+- wait_timeout: 600
+```
+
+**Expected:** Self-contained `.html` file saved locally; also verify `download_all_artifacts` / `nlm download all` exports completed Sites as `.html`.
+
+---
+
 ### Test 6.6 - Download Data Table Excel Export
 **Tool:** `download_artifact`
 
@@ -1079,6 +1145,14 @@ Get sharing status for notebook [notebook_id].
 ```
 
 **Expected:** Status with `is_public`, `access_level`, `collaborators`.
+
+---
+
+### Test 7.1b - Share Site (Direct `artifact_url`)
+**Tool:** `notebook_share_status` (also `notebook_share_public`, `notebook_share_invite`)
+**CLI:** `nlm share status [notebook_id] --artifact-id [site_id]`
+
+**Expected:** Response includes direct `artifact_url` for the Site. Verify note/guidance that Gemini Notebook does not offer standalone public site hosting — sharing uses notebook permissions (download and host `.html` independently for private/standalone sharing).
 
 ---
 
@@ -1187,6 +1261,14 @@ Get studio status for notebook [notebook_id], then delete each artifact with con
 ```
 
 **Expected:** All artifacts deleted.
+
+---
+
+### Test 10.1b - Delete Site
+**Tool:** `studio_delete`
+**CLI:** `nlm studio delete [notebook_id] [site_id] --confirm`
+
+**Expected:** Site artifact deleted permanently and no longer listed by `studio_status`.
 
 ---
 
@@ -1371,10 +1453,10 @@ terminal (not an agent's shell — it refuses non-interactive sessions).
 
 **Expected:**
 - No "Add the skill?" question — it opens on "Where should the skill live?".
-- The picker includes **Claude Desktop / claude.ai · creates a file to upload**,
+- The picker includes **Claude Desktop / claude.ai / Gemini app · creates a file to upload**,
   not pre-ticked. Ticking it saves `~/Downloads/nlm-skill.zip`, reveals it in
   Finder, and shows the upload steps last.
-- Upload via Claude Desktop **Customize → Skills → Add**: accepted; the skill
+- Upload via Claude Desktop, claude.ai, or Gemini app **Customize → Skills → Add**: accepted; the skill
   appears on the Skills page and loads in Chat and Cowork.
 
 ### Test 14.4 - Remove and copy setup
@@ -1455,6 +1537,7 @@ terminal (not an agent's shell — it refuses non-interactive sessions).
 24. Create quiz: artifact_type=quiz, question_count=2, confirm=True
 25. Create infographic: artifact_type=infographic, confirm=True
 25b. Create comic: artifact_type=comic, comic_style=watercolor, orientation=portrait, confirm=True (about 2-15 minutes; download with wait_timeout=1200)
+25c. Create site: artifact_type=site, confirm=True (optional focus_prompt; inspect prompt/sources/site_language/artifact_url via studio_status, rename, download .html, share artifact_url, delete)
 26. Create slide deck: artifact_type=slide_deck, confirm=True
 27. Create mind map: artifact_type=mind_map, title="AI Concepts", confirm=True
 28. Download report: artifact_type=report, output_path=/tmp/report.md
