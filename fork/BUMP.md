@@ -13,3 +13,6 @@ Fork `gemini-notebook-mcp-cli`, upstream `jacob-bd/gemini-notebook-mcp-cli`. Bra
 ## Mac (Claude Code Remote Control, outside the sandbox, in this checkout)
 `git fetch origin <branch> && git switch --detach FETCH_HEAD && bash fork/finalize-bump.sh <tag> [<branch>]` (the script moves to main itself; once main has it, `git switch main` first works too)
 Checks the release and tag SHA with `gh`, verifies the branch, fast-forwards and pushes main, reinstalls through the lock, then deletes the bump branch and the local tag.
+
+## Server (homeserver `mcp-notebooklm`, after the Mac finalize)
+The finalize does not update the server. Afterwards a Mac session in `~/projects/nixos_config` follows `docs/RULES.md` Flow 3: vendor the fork's `main` into `vendor/workloads/gemini-notebook-mcp-cli` (with `PROVENANCE.json`), `nix flake check`, update `docs/SPEC.md`, push `main`, then on homeserver `nixos-rebuild test`, health check of `/mcp`, `switch` (roll back on failure).
